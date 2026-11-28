@@ -29,8 +29,18 @@ export class Flashlight {
       spot.shadow.autoUpdate = false;
     }
     this.spot = spot;
+    if (spot.castShadow) spot.map = beamCookie();
   }
 
+  /** Graphics level changed: the beam casts shadows from high up, and then gets its reflector pattern (a cookie). */
+  applyQuality(q) {
+    const s = this.spot, want = !!q.shadows && q.level >= 2;
+    s.map = want ? beamCookie() : null;
+    if (want && !s.shadow.camera.far) s.shadow.camera.far = s.distance;
+    if (want && s.shadow.mapSize.x !== 512) s.shadow.mapSize.set(512, 512);
+    s.castShadow = want;
+    if (want) { s.shadow.bias = -0.0008; s.shadow.normalBias = 0.03; s.shadow.camera.near = 0.1; s.shadow.needsUpdate = true; }
+  }
   reset() { this.on = false; this.level = 0; this.spot.intensity = 0; }
 
   toggle() {
@@ -63,3 +73,26 @@ export class Flashlight {
 }
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _t = new THREE.Vector3();
+
+// A real torch beam: a hot centre, a dimmer spill around it and a faint ring from the reflector, never a flat disc.
+// (SpotLight.map needs the beam's shadow, so it is used from 'high' up.)
+let cookie = null;
+function beamCookie() {
+  if (cookie) return cookie;
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = (x + 0.5) / N * 2 - 1, dy = (y + 0.5) / N * 2 - 1, r = Math.hypot(dx, dy);
+    const hot = Math.exp(-(r * r) / 0.22);
+    const spill = 0.45 * (1 - THREE.MathUtils.smoothstep(r, 0.6, 1.0));
+    const ring = 0.12 * Math.exp(-((r - 0.42) ** 2) / 0.002);
+    const grain = 1 + 0.05 * Math.sin(Math.atan2(dy, dx) * 9 + r * 20);
+    const v = Math.min(1, (hot + spill + ring) * grain);
+    const o = (y * N + x) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = v * 255; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  cookie = new THREE.CanvasTexture(c);
+  cookie.colorSpace = THREE.SRGBColorSpace;
+  return cookie;
+}

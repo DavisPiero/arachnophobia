@@ -8,6 +8,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { AtmosPass } from './Atmos.js';
 
 const LookShader = {
   uniforms: {
@@ -75,23 +77,40 @@ export class PostFX {
   constructor(renderer, scene, camera, viewScene, quality) {
     this.renderer = renderer;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const target = new THREE.WebGLRenderTarget(size.x, size.y, {
-      type: THREE.HalfFloatType,
-      samples: quality.tier === 'high' ? 4 : 0,
-    });
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: quality.msaa || 0 });
+    target.depthTexture = new THREE.DepthTexture(size.x, size.y);   // the atmosphere pass reads it
     this.composer = new EffectComposer(renderer, target);
     this.composer.addPass(new RenderPass(scene, camera));
+    // light in the air: lamp glows, the flashlight beam, sun shafts (js/fx/Atmos.js)
+    this.atmos = new AtmosPass(scene, camera);
+    this.composer.addPass(this.atmos);
     if (viewScene) {
       const gunPass = new RenderPass(viewScene, camera);
       gunPass.clear = false;
       gunPass.clearDepth = true;
       this.composer.addPass(gunPass);
     }
+    // glow around bright things (flames, the sun, muzzle flashes): high and ultra
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.32, 0.55, 1.6);
+    this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.look = new ShaderPass(LookShader);
     this.composer.addPass(this.look);
     this.look.uniforms.uLens.value = Config.render.lens;
-    if (quality.tier === 'low') { this.look.uniforms.uAberration.value = 0.0012; this.look.uniforms.uGrain.value = 0.04; }
+    this.applyQuality(quality);
+  }
+  /** Graphics level changed (also called once at start). */
+  applyQuality(q) {
+    const n = q.msaa || 0;
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (rt.samples !== n) { rt.samples = n; rt.dispose(); }
+    }
+    this.atmos.setLevel(q.atmos || 0);
+    this.bloom.enabled = !!q.bloom;
+    this.bloom.strength = q.level >= 3 ? 0.4 : 0.3;
+    const low = q.level === 0;
+    this.look.uniforms.uAberration.value = low ? 0.0012 : 0.0018;
+    this.look.uniforms.uGrain.value = low ? 0.04 : 0.045;
   }
   setSize(w, h) { this.composer.setSize(w, h); this.look.uniforms.uAspect.value = w / h; }
   /** Graphics settings: film effects on/off (grain, aberration, vignette) and brightness (0.7..1.6). */
@@ -105,6 +124,7 @@ export class PostFX {
     u.uTime.value += dt;
     u.uHurt.value = hurt;
     u.uLowHealth.value = lowHealth;
+    if (this.atmos.enabled) this.atmos.update(dt);
     this.composer.render(dt);
   }
 }

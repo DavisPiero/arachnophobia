@@ -110,6 +110,8 @@ export class Game {
     this.inventory.supplies = () => ({ bandages: this.healing.bandages });
     this.inventory.onClose = () => { this.input.endFrame(); this.resume(); };
     this.postfx.setOptions(Settings);
+    this.postfx.atmos.spot = this.flashlight.spot;
+    this.postfx.atmos.inside = () => !this.player.outside;
     onQualityChange((q) => this.applyQuality(q));
     onSettingsChange((key) => { if (key === 'fov') this.resize(); this.applyHudSettings(); });
     this.heartT = 0;
