@@ -26,6 +26,7 @@ export class DayCycle {
   /** Turn on for Survival (off: Waves, the old endless night). */
   setActive(on) {
     this.active = on;
+    this.lighting.setTime?.(on ? this.hours : 22);
     this.lighting.setDaylight(on ? this.light : 0);
   }
 
@@ -34,6 +35,7 @@ export class DayCycle {
     this.t = 0;
     if (phase === 'night') this.waves.nextNight();
     if (phase === 'day') { this.day++; this.lightFrom = this.light; }
+    if (this.lighting.onDay) this.lighting.onDay(this.day);
     this.events.emit('dayPhase', { phase, day: this.day });
   }
 
@@ -73,6 +75,7 @@ export class DayCycle {
     if (!this.active) return;
     this.t += dt;
     if (this.t >= this.length) this.begin({ day: 'dusk', dusk: 'night', dawn: 'day' }[this.phase]);
+    this.lighting.setTime?.(this.hours);
     this.lighting.setDaylight(this.light);
   }
 }

@@ -1,0 +1,6 @@
+{
+  "_about": "The crater's places. Read by blender/generators/places.py; where they stand is js/world/Layout.js (PLACES). Change, then run: npm run assets places",
+  "seed": 5,
+  "lab": { "w": 46, "d": 28 },
+  "budget": { "gameTexture": 256, "webpQuality": 85, "maxKB": 2048 }
+}

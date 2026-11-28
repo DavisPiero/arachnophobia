@@ -1,33 +1,28 @@
 # Hand-off
 
-*Session of 2026-11-15 (survival plan condensed, S1 first day). Replaces any earlier note.*
+*Session of 2026-11-28 (visual pass). Replaces any earlier note.*
 
 ## Repo state
-- `claude/survival-first-day` merged into `main` and pushed (user: "when you are done merge and push"); branch deleted.
-- `npm test` passes on desktop and phone, with four new Survival checks (door, walking out, unpacking, Waves keeps
-  the door boarded). `node tests/fistbot.mjs 1` survives wave 1 in Waves mode.
-- Checked headless: day, dusk, night and dawn screenshots; the door; a tree stopping you; picking up and unpacking;
-  a runner hunting you outside and going back to its lane when you go in. Not played by hand.
+- `claude/visual-pass` merged into `main` and pushed (user: "when you finish this task merge and push automatically").
+- `npm test` passes on desktop and phone (two new checks: the cliffs stop you; the graphics level changes live).
+  `node tests/brightness.mjs` passes (night darkness unchanged within its limits).
+- Checked headless with screenshots: morning, noon, evening, night rain, inside at night, the truck, lab, tower,
+  cabin outside, low vs ultra after a live switch. Not played by hand.
 
-## Read first
-1. `STATE.md` (open questions come first).
-2. `SURVIVAL.md` (four steps now; S2 is next).
-
-## What was built
-- `js/survival/Survival.js`: Survival's rules beside `Game.js` (door, outside, prompts, unpacking, the clock text).
-- `js/survival/DayCycle.js`: day → dusk → night (the waves) → dawn → next day; drives `Lighting.setDaylight`.
-- `js/survival/Pickups.js`: branches, ammo tins, yarrow; a pack; scattered fresh each morning.
-- `js/world/Obstacles.js`: trunks, rocks, logs, shed as circles/capsules in a grid; filled by `Forest.js`.
-- `Cabin.js`: the door leaf hangs on a pivot; its boards are a separate group (shown only in Waves).
-- `Player.js`: `canLeave`, ground height outside, the doorstep, the 58 m leash, `footForest` steps.
-- `SpiderAI.js`: a `hunt` state for spiders on the ground when you are outside at night.
-- `WaveSystem.js`: `lastWave` and `nextNight()`; `waveEnd` now says `nightOver`; `last` means the run is over.
+## What was built (new files)
+- `js/core/Quality.js`: four levels; `setQualityTier()` applies one live (renderer, post effects, world).
+- `js/world/Terrain.js`: the crater's ground mesh, eight photo layers in a texture array, splat map, slope rock,
+  wetness and puddle ripples; `groundHeight`/`creekCenter` live here now (Forest re-exports them).
+- `js/world/Vegetation.js`: Blender trees with near / middle / card levels, saplings, grass and ferns near the camera.
+- `js/world/Places.js`: places from `places.glb`, their materials, what is solid, the pond and the falls.
+- `js/world/Weather.js`: rain box, roof and canopy occlusion, splashes, eave drips, wetness, weather by day.
+- `js/world/Fog.js`: replaces three.js fog in every shader (distance fog as before + pooling ground fog).
+- `js/world/Sky.js`: sky dome and live reflections from one function. `js/fx/Atmos.js`: light in the air.
+- `js/world/TexLoader.js`: photo textures from `assets/textures/` with placeholders.
+- Blender: `generators/trees.py`, `generators/places.py`, `tools/bake_textures.py`.
 
 ## Known weak spots
-- Spiders already inside when you go out stay inside; none come in through an open door.
-- The door leaf is solid only when fully open or shut; while it swings you can pass through it.
-- Same night ambience by day (wind, rain); no birds or day sounds yet.
-- The stove burns down during the day; you relight it at dusk (maybe right, maybe not).
-- Placeholder pickup meshes; the cabin outside was fine at a glance but not looked at closely.
-- `Game.js` is still over 600 lines; Survival's rules now live in `js/survival/`.
-- The user does not want balance bots or difficulty tuning proposed.
+- Not done from the plan: the cabin's furniture remodel, the shotgun and flare models.
+- Ultra was judged on a headless GPU render only; real frame rates on a gaming PC are unmeasured.
+- Spiders hunting outside do not avoid the new places' walls perfectly (they use the same obstacle grid, untested).
+- Several old code paths in `Forest.js` (fallback trees, old shed, rocks) remain; the file is still long.

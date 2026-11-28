@@ -21,7 +21,6 @@ export class Survival {
     this.pickups = new Pickups({ scene, obstacles: world.forest.obstacles, groundAt: groundHeight, camera, audio, events });
     player.obstacles = world.forest.obstacles;
     player.groundAt = groundHeight;
-    player.leash = S.leash;
     spiders.obstacles = world.forest.obstacles;
     // the door glows when you can use it: its own materials, so the rest of the cabin's wood does not glow with it
     this.door.pivot.traverse((o) => { if (o.isMesh) o.material = o.material.clone(); });

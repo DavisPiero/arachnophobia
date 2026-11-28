@@ -2,7 +2,7 @@
 // boot waits for the first click/tap/key (it unlocks sound), loading shows the boot log, title is the main menu.
 import * as THREE from 'three';
 import { Config } from './Config.js';
-import { Quality, isTouch } from './Quality.js';
+import { Quality, isTouch, onQualityChange } from './Quality.js';
 import { events } from './Events.js';
 import { buildWorld } from '../world/World.js';
 import { LANTERN, WINDOWS, WALL_CLOCK, MED_TABLE, AMMO_TABLE, BED } from '../world/Layout.js';
@@ -69,12 +69,12 @@ export class Game {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer = renderer;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, 180);
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, Quality.viewDistance);
     this.scene.add(this.camera);
 
     // --- systems ---
     this.audio = new AudioEngine(this.camera);
-    this.world = buildWorld(this.scene, renderer, Quality, events);
+    this.world = buildWorld(this.scene, renderer, Quality, events, this.camera);
     this.input = new Input(canvas, document.getElementById('touch-ui'));
     this.player = new Player(this.camera, this.audio, events);
     this.player.colliders = this.world.cabin.colliders;
@@ -110,6 +110,10 @@ export class Game {
     this.inventory.supplies = () => ({ bandages: this.healing.bandages });
     this.inventory.onClose = () => { this.input.endFrame(); this.resume(); };
     this.postfx.setOptions(Settings);
+    this.postfx.atmos.spot = this.flashlight.spot;
+    this.world.spot = this.flashlight.spot;
+    this.postfx.atmos.inside = () => !this.player.outside;
+    onQualityChange((q) => this.applyQuality(q));
     onSettingsChange((key) => { if (key === 'fov') this.resize(); this.applyHudSettings(); });
     this.heartT = 0;
 
@@ -129,6 +133,17 @@ export class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); });
     if (this.debug) this.setupDebug();
     window.game = this; // handy for headless tests and debugging
+  }
+
+  /** Settings → Graphics changed the level: apply it now, no reload. */
+  applyQuality(q) {
+    this.renderer.setPixelRatio(q.pixelRatio);
+    this.camera.far = q.viewDistance;
+    this.camera.updateProjectionMatrix();
+    this.world.applyQuality(q);
+    this.postfx.applyQuality?.(q);
+    this.flashlight.applyQuality?.(q);
+    this.resize();
   }
 
   wireEvents() {

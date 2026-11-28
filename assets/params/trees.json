@@ -1,0 +1,14 @@
+{
+  "_about": "Trees and plants of the crater. Read by blender/generators/trees.py (shapes, the foliage texture, far cards) and by the game (js/world/Vegetation.js: which variants exist). Change, then run: npm run assets trees",
+  "seed": 7,
+  "atlas": { "size": 2048, "samples": 24 },
+  "species": {
+    "pine":   { "variants": 2, "height": [19, 24], "rBase": 0.34, "crown": 0.36, "step": 0.78, "perWhorl": [4, 6], "maxLen": 3.4, "shape": 0.85, "droop": 0.28, "lift": 0.05, "cardSize": 1.0, "cardsPerM": 2.6, "sprig": 0, "stubs": 14 },
+    "spruce": { "variants": 2, "height": [14, 18], "rBase": 0.27, "crown": 0.07, "step": 0.5,  "perWhorl": [6, 8], "maxLen": 2.9, "shape": 1.0,  "droop": 0.7,  "lift": 0.0,  "cardSize": 0.85, "cardsPerM": 3.4, "sprig": 1, "stubs": 2 },
+    "fir":    { "variants": 2, "height": [11, 14], "rBase": 0.22, "crown": 0.18, "step": 0.55, "perWhorl": [5, 6], "maxLen": 2.3, "shape": 0.95, "droop": 0.45, "lift": 0.06, "cardSize": 0.8, "cardsPerM": 3.2, "sprig": 1, "stubs": 6 }
+  },
+  "dead": { "variants": 2, "height": [10, 13] },
+  "lod1": { "cardScale": 2.3, "cardKeep": 0.2, "sides": 5 },
+  "far": { "cellW": 384, "cellH": 1024 },
+  "budget": { "gameTexture": 1024, "webpQuality": 90, "maxKB": 4096 }
+}

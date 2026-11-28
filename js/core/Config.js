@@ -100,7 +100,7 @@ export const Config = {
   // brightness floors (tests/brightness.mjs): the hands, gun and spiders must never read as black shapes
   render: {
     exposure: 1.15,          // tone mapping exposure, desktop
-    exposureLow: 1.32,       // phones: dimmer screens, often lower brightness settings
+    exposureLow: 1.25,       // phones: dimmer screens, often lower brightness settings (was 1.32; the crater's night read a touch too bright, 2026-11-28)
     viewAlbedo: 3.4,         // hands and gun: multiplies the baked colour textures (they average ~3% reflectance)
     viewAmbient: 1.4,        // hands and gun: soft warm fill (was 0.32)
     viewKeyMin: 1.3,         // hands and gun: the warm key light never drops below this (was 0.5)
@@ -212,7 +212,6 @@ export const Config = {
     duskTime: 60,            // the light goes; the first wave starts when dusk ends
     dawnTime: 12,            // after the last wave of the night, before the day starts again
     clock: { dayStart: 7, duskStart: 19, nightStart: 21 },  // the wall clock's hour at each change (night runs to 6)
-    leash: 58,               // how far from the cabin you can walk (m) before the forest turns you back (the basin's cliffs are S2)
     huntRange: 24,           // outside at night: spiders on the ground within this range leave their lane for you
     pack: 6,                 // things you can carry at once
     items: {                 // what lies in the forest each morning: how many, and what one is worth when you get home
@@ -224,9 +223,9 @@ export const Config = {
   },
   // Daylight (DayCycle drives Lighting.setDaylight from 0 = night to 1 = noon). Overcast and misty: the basin's fog.
   day: {
-    sun: 1.6,                // directional light at full day (the moon light becomes the sun)
+    sun: 2.6,                // directional light at full day under a clear sky (cloud cover takes up to 62% off)
     hemi: 1.5,
-    fogDensity: 0.028,
+    fogDensity: 0.011,       // the distance haze by day (visual pass: thinner, so the crater shows; the ground fog does the rest)
     fogColor: [0.24, 0.26, 0.27],   // linear RGB: pale grey mist
     exposure: 0.85,          // x the night exposure at full day
   },

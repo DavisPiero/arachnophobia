@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CABIN, WINDOWS, DOOR, AMMO_TABLE, MED_TABLE, WOODPILE, LANTERN, FURNITURE, terrainHeight, roofHeight } from './Layout.js';
 import * as T from './Textures.js';
+import { tex } from './TexLoader.js';
 import { interiorMaterial, limitShadow, CANDLE_COLOR, buildLanternModel } from './Lighting.js';
 
 const HX = CABIN.halfX, HZ = CABIN.halfZ, WH = CABIN.wallHeight, WT = CABIN.wallThickness;
@@ -106,6 +107,14 @@ function std(t, extra = {}) {
   return m;
 }
 
+// The outside of the cabin wears the baked photo sets (visual pass); if their files are missing the placeholder colour
+// shows, never an error. tile: metres per repeat, as the code-made textures use.
+function photo(key, tile, extra = {}) {
+  const m = new THREE.MeshStandardMaterial(Object.assign({ map: tex(key, 'c'), normalMap: tex(key, 'n'), roughness: 0.9, metalness: 0 }, extra));
+  m.userData.tile = tile;
+  return m;
+}
+
 function makeMaterials() {
   const env = T.nightEnv();
   const M = {
@@ -123,9 +132,9 @@ function makeMaterials() {
     jar: interiorMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.0 })),
     tin: interiorMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.6 })),
     rope: interiorMaterial(std(T.rag(), { color: 0x7a5a3a })),
-    wallOut: std(T.woodExterior(), { envMap: env, envMapIntensity: 0.6 }),
+    wallOut: photo('siding', [2.2, 2.2], { envMap: env, envMapIntensity: 0.6, color: 0xd8cfc4 }) || std(T.woodExterior(), { envMap: env, envMapIntensity: 0.6 }),
     trimOut: std(T.woodTrimExterior(), { envMap: env, envMapIntensity: 0.6 }),
-    roof: std(T.roofShingles(), { envMap: env, envMapIntensity: 0.8 }),
+    roof: photo('shingles', [1.6, 1.6], { envMap: env, envMapIntensity: 0.8 }) || std(T.roofShingles(), { envMap: env, envMapIntensity: 0.8 }),
     stone: std(T.rock(), { envMap: env, envMapIntensity: 0.5 }),
     ironOut: std(T.iron(), { metalness: 0.7, envMap: env, envMapIntensity: 0.6 }),
   };

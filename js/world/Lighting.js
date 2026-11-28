@@ -12,7 +12,9 @@ import { LANTERN, WALL_LAMP, CABIN, STOVE } from './Layout.js';
 import { Config } from '../core/Config.js';
 const MUZZLE = Config.weapon.muzzleLight;
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { glow } from './Textures.js';
+import { glow, setCached } from './Textures.js';
+import { SKY_UNIFORMS, buildSkyDome, buildSkyEnv } from './Sky.js';
+import { FOGX } from './Fog.js';
 
 // How much outside light (moon + hemisphere) reaches interior surfaces. Raised briefly by lightning.
 const OUTSIDE_INSIDE_BASE = 0.05;
@@ -82,66 +84,35 @@ export function buildLighting(scene, renderer, quality) {
   scene.fog = new THREE.FogExp2(FOG_COLOR.clone(), quality.tier === 'high' ? N.fogDensityHigh : N.fogDensity);
   renderer.toneMappingExposure = quality.tier === 'low' ? Config.render.exposureLow : Config.render.exposure;
 
-  // ---------------------------------------------------------- sky dome
-  const skyUniforms = { uDay: { value: 0 }, uFlash: { value: 0 }, uMoonDir: { value: new THREE.Vector3(0.62, 0.62, -0.38).normalize() } };
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(180, 32, 16),
-    new THREE.ShaderMaterial({
-      uniforms: skyUniforms,
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      vertexShader: /* glsl */`
-        varying vec3 vDir;
-        void main() {
-          vDir = normalize(position);
-          vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          gl_Position = p.xyww;
-        }`,
-      fragmentShader: /* glsl */`
-        uniform float uFlash;
-        uniform float uDay;
-        uniform vec3 uMoonDir;
-        varying vec3 vDir;
-        #include <common>
-        void main() {
-          float e = vDir.y;
-          // fogged trees take the fog colour; the sky behind them must stay a little lighter
-          // up to the treetops (~30 deg) so they read as silhouettes, then fall off to a dark zenith
-          vec3 horizon = vec3(0.016, 0.02, 0.027);
-          vec3 zenith = vec3(0.006, 0.0075, 0.011);
-          vec3 c = mix(horizon, zenith, smoothstep(0.3, 0.95, e));
-          c = mix(c, vec3(0.006, 0.008, 0.011), smoothstep(0.02, -0.05, e));
-          // cloud-hidden moon: broad cold glow
-          float m = max(dot(vDir, uMoonDir), 0.0);
-          c += vec3(0.05, 0.06, 0.08) * pow(m, 10.0) + vec3(0.02, 0.025, 0.03) * pow(m, 3.0);
-          // daylight: an overcast, misty sky, palest at the horizon where it meets the fog (S1)
-          vec3 dayC = mix(vec3(0.26, 0.28, 0.29), vec3(0.17, 0.2, 0.24), smoothstep(0.05, 0.9, e));
-          dayC += vec3(0.12, 0.11, 0.09) * pow(m, 4.0);
-          c = mix(c, dayC, uDay);
-          c += vec3(0.35, 0.38, 0.45) * uFlash * (0.4 + 0.6 * smoothstep(-0.1, 0.4, e));
-          gl_FragColor = vec4(c, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    })
-  );
-  sky.renderOrder = -10;
-  sky.frustumCulled = false;
+  // ---------------------------------------------------------- sky dome and reflections (js/world/Sky.js)
+  const skyUniforms = SKY_UNIFORMS;
+  const sky = buildSkyDome();
   group.add(sky);
+  const skyEnv = buildSkyEnv(renderer);
+  setCached('nightEnv', skyEnv.texture);   // every material that asks Textures.nightEnv() reflects the live sky
+  let envTimer = 0, envDay = -1, envWarm = -1, envCloud = -1;
 
   // ---------------------------------------------------------- moon + hemisphere
   const moon = new THREE.DirectionalLight(MOON_COLOR, MOON_INTENSITY);
   moon.position.set(19, 21, -11.5);
   moon.target.position.set(0, 0, 0);
   group.add(moon, moon.target);
-  if (quality.moonShadows) {
-    moon.castShadow = true;
-    moon.shadow.mapSize.set(Math.max(1024, quality.shadowMapSize * 2), Math.max(1024, quality.shadowMapSize * 2));
-    const s = moon.shadow.camera;
-    s.left = -26; s.right = 26; s.top = 26; s.bottom = -26; s.near = 1; s.far = 80;
-    moon.shadow.bias = -0.0006;
-    moon.shadow.normalBias = 0.05;
-    moon.shadow.radius = 2;
+  // the moon by night and the sun by day are the same light; its shadow box follows the camera (see placeSun)
+  moon.shadow.bias = -0.0005;
+  moon.shadow.normalBias = 0.04;
+  moon.shadow.radius = 2;
+  let shadowRange = 26;
+  function shadowSetup(q) {
+    const size = q.moonShadows ? Math.max(q.sunShadowSize || 1024, 1024) : 0;
+    moon.castShadow = size > 0;
+    if (!size) return;
+    if (moon.shadow.mapSize.x !== size) { moon.shadow.mapSize.set(size, size); moon.shadow.map?.dispose(); moon.shadow.map = null; }
+    shadowRange = Math.max(26, q.sunShadowRange || 26);
+    const c = moon.shadow.camera;
+    c.left = -shadowRange; c.right = shadowRange; c.top = shadowRange; c.bottom = -shadowRange; c.near = 1; c.far = 220;
+    c.updateProjectionMatrix();
   }
+  shadowSetup(quality);
   const hemi = new THREE.HemisphereLight(
     new THREE.Color().setRGB(0.32, 0.4, 0.55, THREE.SRGBColorSpace),
     new THREE.Color().setRGB(0.05, 0.05, 0.06, THREE.SRGBColorSpace), HEMI_INTENSITY);
@@ -167,7 +138,7 @@ export function buildLighting(scene, renderer, quality) {
   // ---------------------------------------------------------- wall lamp (second light, north end of the room)
   const wallLamp = new THREE.PointLight(LANTERN_COLOR, WALL_LAMP_INTENSITY, 9, 2);
   wallLamp.position.copy(WALL_LAMP.position);
-  if (quality.shadows && quality.tier === 'high') {
+  if (quality.shadows && quality.level >= 2) {
     wallLamp.castShadow = true;
     wallLamp.shadow.mapSize.set(512, 512);
     wallLamp.shadow.camera.near = 0.08;
@@ -218,29 +189,75 @@ export function buildLighting(scene, renderer, quality) {
   const flashes = [];     // pulses: { t, s }
   let clock = 0, dip = 0, nextDip = 6 + Math.random() * 8, dipT = -1;
   let flashLevel = 0;
-  // daylight, 0 = night (as the game always was) .. 1 = full day. Set by js/survival/DayCycle.js through the game.
-  let day = 0;
+  // daylight, 0 = night (as the game always was) .. 1 = full day. Set by js/survival/DayCycle.js through the game,
+  // with the hour (setTime) that moves the sun, and the weather (setWeather) from js/world/Weather.js.
+  let day = 0, hours = 22, cloud = 0.55, rain = 0, fogLevel = quality;
   const D = Config.day;
-  const SUN_COLOR = new THREE.Color().setRGB(1.0, 0.95, 0.86, THREE.SRGBColorSpace);
-  const DAY_FOG = new THREE.Color().setRGB(...D.fogColor, THREE.LinearSRGBColorSpace);
+  const SRGB = THREE.SRGBColorSpace, LIN = THREE.LinearSRGBColorSpace;
+  const MOON_DIR = moon.position.clone().normalize();
+  const sunDir = new THREE.Vector3(0, 1, 0), lightDir = new THREE.Vector3(), _cam = new THREE.Vector3();
+  const SUN_HIGH = new THREE.Color().setRGB(1.0, 0.94, 0.84, SRGB), SUN_LOW = new THREE.Color().setRGB(1.0, 0.48, 0.2, SRGB);
+  const sunCol = new THREE.Color();
   const HEMI_SKY = hemi.color.clone(), HEMI_GROUND = hemi.groundColor.clone();
-  const DAY_SKY = new THREE.Color().setRGB(0.75, 0.8, 0.85, THREE.SRGBColorSpace), DAY_GROUND = new THREE.Color().setRGB(0.3, 0.29, 0.24, THREE.SRGBColorSpace);
+  const DAY_SKY = new THREE.Color().setRGB(0.72, 0.8, 0.9, SRGB), DAY_GROUND = new THREE.Color().setRGB(0.3, 0.28, 0.22, SRGB);
+  const WARM_SKY = new THREE.Color().setRGB(0.85, 0.62, 0.5, SRGB);
+  const FOG_CLEAR = new THREE.Color().setRGB(0.34, 0.4, 0.47, LIN), FOG_GREY = new THREE.Color().setRGB(...D.fogColor, LIN);
+  const FOG_WARM = new THREE.Color().setRGB(0.52, 0.33, 0.2, LIN), FOG_MORNING = new THREE.Color().setRGB(0.4, 0.42, 0.45, LIN);
   const NIGHT_FOG_DENSITY = scene.fog.density, NIGHT_EXPOSURE = renderer.toneMappingExposure;
   const NIGHT_BG = scene.background.clone();
-  const _dayFog = new THREE.Color(), _white = new THREE.Color(1, 1, 1);
-  function setDaylight(k) {
-    day = Math.max(0, Math.min(1, k));
-    const e = day * day * (3 - 2 * day);   // eased: dusk falls off quickly at the end
-    const f = Math.sqrt(day);              // the mist stays pale longer than the light (else dusk is black fog)
-    hemi.color.copy(HEMI_SKY).lerp(DAY_SKY, e);
+  const _dayFog = new THREE.Color(), _white = new THREE.Color(1, 1, 1), _c = new THREE.Color();
+  let e = 0, f = 0, warm = 0, elev = 0;
+  function setDaylight(k) { day = Math.max(0, Math.min(1, k)); computeSky(); }
+  function setTime(h) { hours = h; }
+  function setWeather(w) { if (w.cloud != null) cloud = w.cloud; if (w.rain != null) rain = w.rain; }
+  function computeSky() {
+    e = day * day * (3 - 2 * day);   // eased: dusk falls off quickly at the end
+    f = Math.sqrt(day);              // the mist stays pale longer than the light (else dusk is black fog)
+    // the sun's path: up at 6, highest at 13 (about 52 degrees), down at 20; east (+x) through south (+z) to west
+    const sp = THREE.MathUtils.clamp((hours - 6) / 14, -0.05, 1.05);
+    elev = Math.sin(sp * Math.PI) * 0.95 - 0.03;
+    const az = sp * Math.PI;
+    sunDir.set(Math.cos(elev) * Math.cos(az), Math.sin(elev), Math.cos(elev) * Math.sin(az)).normalize();
+    warm = 1 - THREE.MathUtils.smoothstep(elev, 0.04, 0.5);
+    sunCol.copy(SUN_HIGH).lerp(SUN_LOW, warm);
+    // fog: pale blue when clear, grey under cloud, amber at sunrise and sunset; thicker in the morning and in rain
+    _c.copy(FOG_CLEAR).lerp(FOG_GREY, THREE.MathUtils.smoothstep(cloud, 0.3, 0.9));
+    _c.lerp(FOG_MORNING, (1 - THREE.MathUtils.smoothstep(hours, 7, 10.5)) * 0.6);
+    _c.lerp(FOG_WARM, warm * (1 - cloud * 0.5) * 0.8).multiplyScalar(THREE.MathUtils.lerp(0.35, 1, THREE.MathUtils.smoothstep(elev, -0.08, 0.25)));
+    _dayFog.copy(FOG_COLOR).lerp(_c, e * 0.5 + f * 0.5);
+    const morning = 1 - THREE.MathUtils.smoothstep(hours, 7.5, 11);
+    const dayDensity = D.fogDensity * (1 + rain * 0.8 + cloud * 0.3) * (fogLevel.dayFog || 1);
+    scene.fog.density = THREE.MathUtils.lerp(NIGHT_FOG_DENSITY, dayDensity, f);
+    FOGX.height = THREE.MathUtils.lerp(0.012, 0.018 + 0.05 * morning + 0.02 * rain + 0.012 * warm, f);
+    FOGX.falloff = THREE.MathUtils.lerp(3.5, 5 + 3 * morning, f);
+    FOGX.noise = fogLevel.fogNoise ? 0.85 : 0;
+    hemi.color.copy(HEMI_SKY).lerp(_c.copy(DAY_SKY).lerp(WARM_SKY, warm), e);
     hemi.groundColor.copy(HEMI_GROUND).lerp(DAY_GROUND, e);
-    scene.fog.density = THREE.MathUtils.lerp(NIGHT_FOG_DENSITY, D.fogDensity, f);
-    scene.background.copy(NIGHT_BG).lerp(DAY_FOG, e);
-    renderer.toneMappingExposure = NIGHT_EXPOSURE * THREE.MathUtils.lerp(1, D.exposure, e);
+    scene.background.copy(NIGHT_BG).lerp(_dayFog, e);
+    renderer.toneMappingExposure = NIGHT_EXPOSURE * THREE.MathUtils.lerp(1, D.exposure * (1 + 0.15 * cloud), e);
     skyUniforms.uDay.value = e;
-    _dayFog.copy(FOG_COLOR).lerp(DAY_FOG, e * 0.5 + f * 0.5);
+    skyUniforms.uWarm.value = warm;
+    skyUniforms.uCloud.value = cloud;
+    skyUniforms.uSunDir.value.copy(sunDir);
+    skyUniforms.uSunCol.value.copy(sunCol).multiplyScalar(THREE.MathUtils.smoothstep(elev, -0.1, 0.05));
   }
   _dayFog.copy(FOG_COLOR);
+  computeSky();
+
+  /** Keep the sun's shadow box on the camera, snapped to its texels so edges do not crawl as you walk. */
+  function placeSun(camera) {
+    lightDir.copy(MOON_DIR).lerp(sunDir, THREE.MathUtils.smoothstep(day, 0.02, 0.3)).normalize();
+    if (lightDir.y < 0.08) { lightDir.y = 0.08; lightDir.normalize(); }
+    if (camera) camera.getWorldPosition(_cam); else _cam.set(0, 0, 0);
+    const texel = (shadowRange * 2) / Math.max(1, moon.shadow.mapSize.x);
+    _cam.x = Math.round(_cam.x / texel) * texel; _cam.z = Math.round(_cam.z / texel) * texel; _cam.y = Math.round(_cam.y / texel) * texel;
+    moon.target.position.copy(_cam);
+    moon.position.copy(_cam).addScaledVector(lightDir, 110);
+    moon.target.updateMatrixWorld();
+    FOGX.sunDir.copy(lightDir);
+  }
+
+  function applyQuality(q) { fogLevel = q; shadowSetup(q); computeSky(); }
 
   function flash(strength = 1) {
     const s = Math.max(0, Math.min(1, strength));
@@ -257,8 +274,12 @@ export function buildLighting(scene, renderer, quality) {
 
   addFlame(wallLamp, wallLampModel.userData.glow);
 
-  function update(dt, time) {
+  function update(dt, time, camera) {
     clock += dt;
+    skyUniforms.uTime.value = time;
+    FOGX.time = time;
+    computeSky();
+    placeSun(camera);
     // lantern flicker: slow breathing + fast shimmer + occasional dip
     if (clock > nextDip && dipT < 0) { dipT = 0; nextDip = clock + 5 + Math.random() * 12; }
     if (dipT >= 0) {
@@ -294,9 +315,19 @@ export function buildLighting(scene, renderer, quality) {
     }
     flashLevel = Math.min(1.5, fl);
     const e = skyUniforms.uDay.value;
-    moon.intensity = THREE.MathUtils.lerp(MOON_INTENSITY, D.sun, e) + flashLevel * 3;
-    moon.color.copy(MOON_COLOR).lerp(SUN_COLOR, e).lerp(_white, Math.min(1, flashLevel));
-    hemi.intensity = THREE.MathUtils.lerp(HEMI_INTENSITY, D.hemi, e) + flashLevel * 2;
+    const sunUp = THREE.MathUtils.smoothstep(elev, -0.04, 0.14);
+    moon.intensity = THREE.MathUtils.lerp(MOON_INTENSITY, D.sun * (1 - 0.62 * cloud) * (0.25 + 0.75 * sunUp), e) + flashLevel * 3;
+    moon.color.copy(MOON_COLOR).lerp(sunCol, e).lerp(_white, Math.min(1, flashLevel));
+    hemi.intensity = THREE.MathUtils.lerp(HEMI_INTENSITY, D.hemi * (0.75 + 0.5 * cloud), e) + flashLevel * 2;
+    FOGX.sunCol.copy(sunCol).multiplyScalar(0.22 * e * (1 - 0.6 * cloud) * sunUp);
+    skyUniforms.uHorizon.value.copy(scene.fog.color);
+    // reflections follow the sky every few seconds (on low only when the light has changed a lot)
+    envTimer -= dt;
+    const changed = Math.abs(e - envDay) + Math.abs(warm - envWarm) * 0.5 + Math.abs(cloud - envCloud) * 0.5;
+    if ((fogLevel.envUpdate && envTimer <= 0 && changed > 0.004) || changed > 0.08) {
+      envTimer = fogLevel.envUpdate || 5; envDay = e; envWarm = warm; envCloud = cloud;
+      skyEnv.refresh();
+    }
     outsideInside.value = OUTSIDE_INSIDE_BASE + e * 0.2 + flashLevel * 0.12;
     skyUniforms.uFlash.value = flashLevel;
     scene.fog.color.copy(_dayFog).lerp(FLASH_FOG, Math.min(1, flashLevel) * (1 - e));
@@ -309,7 +340,8 @@ export function buildLighting(scene, renderer, quality) {
 
   return {
     group, lantern, wallLamp, moon, hemi, sky, lanternModel,
-    stoveLight, update, flash, muzzleFlash, addFlame, setFire, setDaylight,
+    stoveLight, update, flash, muzzleFlash, addFlame, setFire, setDaylight, setTime, setWeather, applyQuality,
+    get sunDir() { return sunDir; }, get sunElevation() { return elev; }, get cloud() { return cloud; },
     get daylight() { return day; },
     get flashLevel() { return flashLevel; },
   };

@@ -19,3 +19,32 @@ All from [ambientCG](https://ambientcg.com), licence **CC0 1.0** (public domain:
 | Fabric079 | ribbed knit: glove and sleeve cuffs |
 | Fabric063 | olive canvas: trousers, jacket, sleeves |
 | Ground051 | mud and grime |
+
+## Run-time sets (visual pass, 2026-11-28)
+
+These are baked by `blender/tools/bake_textures.py` into small JPGs in `assets/textures/` (`<key>_c` colour,
+`_n` normal, `_m` roughness / ambient occlusion / height) and loaded by the game itself (`js/world/TexLoader.js`).
+
+| Set | Key | Used for |
+|---|---|---|
+| Ground042 | litter | forest floor (the terrain's base layer) |
+| Ground037 | moss | moss patches |
+| Grass004 | grass | meadows and glades |
+| Ground036 | mud | creek banks, the pond, puddles |
+| Ground106 | dirt | paths, the road, the yard |
+| Rock030 | rock | cliffs and steep ground, den mouths, the breach |
+| Gravel040 | gravel | the road's crown, the lab yard |
+| ScatteredLeaves009 | leaves | leaf drifts |
+| Rock063 | mossrock | (spare) |
+| Bark014 | bark | conifer trunks |
+| Bark012 | deadbark | dead trees, stumps, logs |
+| WoodSiding013 | shingles | roofs (the cabin, the sheds, the tower) |
+| WoodSiding008 | siding | the cabin's outside walls, sheds |
+| Planks037A | planks | sheds, the tower, crates, the porch |
+| CorrugatedSteel005 | tin | tin roofs |
+| Concrete042A | concrete | the lab |
+| Fence007A | fence | the lab's chain-link fence (cut-out) |
+| Rust009 | rust | the truck's chassis, barrels, roof vents |
+| PaintedMetal006 | paint | the truck (tinted olive), the ammo tin |
+
+The trees' foliage atlas and far cards (`foliage_*.png`, `treecards_c_1k.png`) are rendered by `blender/generators/trees.py`.

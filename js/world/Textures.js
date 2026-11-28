@@ -13,10 +13,13 @@ let small = 256;  // size for small details
 const cache = new Map();
 
 export function initTextures(renderer, quality) {
-  maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), quality.tier === 'high' ? 8 : 4);
-  if (quality.tier === 'high') { big = 1024; mid = 512; small = 256; }
+  maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), quality.aniso || 4);
+  if (quality.level >= 2) { big = 1024; mid = 512; small = 256; }
   else { big = 512; mid = 256; small = 128; }
 }
+
+/** Replace a cached texture (Lighting puts the live sky reflections in place of the painted night one). */
+export function setCached(key, value) { cache.set(key, value); }
 
 function cached(key, make) {
   if (!cache.has(key)) cache.set(key, make());
