@@ -69,7 +69,7 @@ export class Game {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer = renderer;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, 180);
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.03, Quality.viewDistance);
     this.scene.add(this.camera);
 
     // --- systems ---

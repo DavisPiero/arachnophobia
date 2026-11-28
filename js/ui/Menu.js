@@ -3,7 +3,7 @@
 // One terminal look throughout (user: notebook style tried in game, then switched back to terminal).
 import { Config } from '../core/Config.js';
 import { Settings, setSetting, ACTIONS, bindKey, resetKeys, keyLabel } from '../core/Settings.js';
-import { Quality, isTouch } from '../core/Quality.js';
+import { Quality, setQualityTier } from '../core/Quality.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -185,7 +185,7 @@ export class Menu {
     check('set-crosshair', 'crosshair');
     check('set-fps', 'showFps');
     $('set-difficulty').addEventListener('change', (e) => setSetting('difficulty', e.target.value));
-    $('set-quality').addEventListener('change', (e) => { setSetting('quality', e.target.value); this.refreshQualityNote(); });
+    $('set-quality').addEventListener('change', (e) => { setSetting('quality', e.target.value); setQualityTier(e.target.value); this.refreshQualityNote(); });
     for (const bus of ['master', 'sfx', 'ambience', 'music']) {
       $(`vol-${bus}`).addEventListener('input', (e) => this.audio.setVolume(bus, Number(e.target.value)));
     }
@@ -212,10 +212,8 @@ export class Menu {
   }
 
   refreshQualityNote() {
-    const want = Settings.quality === 'auto' ? (isTouch ? 'low' : 'high') : Settings.quality;
-    $('quality-note').innerHTML = want === Quality.tier ? `running: ${Quality.tier}` :
-      `running: ${Quality.tier} · <button class="small-btn" id="btn-reload">reload to apply</button>`;
-    $('btn-reload')?.addEventListener('click', () => location.reload());
+    const notes = { low: 'phones and old laptops', medium: 'most laptops', high: 'gaming PCs and recent Macs', ultra: 'the best it can look: needs a strong graphics card' };
+    $('quality-note').textContent = `running: ${Quality.tier} · ${notes[Quality.tier] || ''}`;
   }
 
   drawKeys() {

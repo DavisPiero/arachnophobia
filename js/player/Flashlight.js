@@ -19,7 +19,7 @@ export class Flashlight {
     spot.position.set(0.16, -0.14, 0.02);
     spot.target.position.set(0.03, -0.06, -6);
     camera.add(spot, spot.target);
-    if (quality.shadows && quality.tier === 'high') {
+    if (quality.shadows && quality.level >= 2) {
       spot.castShadow = true;
       spot.shadow.mapSize.set(512, 512);
       spot.shadow.camera.near = 0.1;

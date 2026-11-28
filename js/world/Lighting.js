@@ -93,7 +93,8 @@ export function buildLighting(scene, renderer, quality) {
         varying vec3 vDir;
         void main() {
           vDir = normalize(position);
-          vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          // the sky is centred on the camera, wherever you walk in the crater
+          vec4 p = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0);
           gl_Position = p.xyww;
         }`,
       fragmentShader: /* glsl */`
@@ -167,7 +168,7 @@ export function buildLighting(scene, renderer, quality) {
   // ---------------------------------------------------------- wall lamp (second light, north end of the room)
   const wallLamp = new THREE.PointLight(LANTERN_COLOR, WALL_LAMP_INTENSITY, 9, 2);
   wallLamp.position.copy(WALL_LAMP.position);
-  if (quality.shadows && quality.tier === 'high') {
+  if (quality.shadows && quality.level >= 2) {
     wallLamp.castShadow = true;
     wallLamp.shadow.mapSize.set(512, 512);
     wallLamp.shadow.camera.near = 0.08;

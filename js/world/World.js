@@ -7,13 +7,17 @@
 //     update(dt, time),
 //   }
 import { initTextures } from './Textures.js';
+import { initTexLoader } from './TexLoader.js';
+import { installFog } from './Fog.js';
 import { buildLighting } from './Lighting.js';
 import { buildCabin } from './Cabin.js';
 import { buildForest } from './Forest.js';
 import { loadModel, loadParams } from '../core/Assets.js';
 
 export function buildWorld(scene, renderer, quality, events) {
+  installFog();
   initTextures(renderer, quality);
+  initTexLoader(renderer, quality);
   const lighting = buildLighting(scene, renderer, quality);
   const cabin = buildCabin(quality);
   scene.add(cabin.group);

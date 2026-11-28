@@ -13,18 +13,10 @@ import { uvWorld } from './Cabin.js';
 import { Obstacles } from './Obstacles.js';
 
 const LANE_CLEAR = 1.6;     // trunks/rocks/logs stay this far from a route polyline
-const TERRAIN_EXTENT = 120;
 
 // ------------------------------------------------------------------ shared helpers
-export function creekCenter(z) {
-  return CREEK_X + Math.sin(z * 0.07) * 0.8 + Math.sin(z * 0.19 + 1) * 0.3;
-}
-/** Ground height outside, creek bed included (what you walk on). */
-export function groundHeight(x, z) { return terrainHeight(x, z) + creekCarve(x, z); }
-function creekCarve(x, z) {
-  const d = Math.abs(x - creekCenter(z));
-  return -0.5 * (1 - smooth(0.8, 2.4, d));
-}
+import { creekCenter, creekCarve, groundHeight, buildTerrain } from './Terrain.js';
+export { creekCenter, groundHeight };
 
 const routeSegs = [];
 for (const side of Object.values(ROUTES)) for (const r of side) for (let i = 0; i < r.length - 1; i++) routeSegs.push([r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]]);
@@ -273,41 +265,9 @@ export function buildForest(scene, quality, lighting) {
   const U = { uTime: { value: 0 }, uWind: { value: 1 } };
   const R = T.rng(4242);
 
-  // ---------------------------------------------------------------- terrain
-  {
-    const N = high ? 200 : 120;
-    const geo = new THREE.PlaneGeometry(2, 2, N, N);
-    geo.rotateX(-Math.PI / 2);
-    const p = geo.attributes.position;
-    const col = new Float32Array(p.count * 3);
-    const warp = (u) => TERRAIN_EXTENT * (0.22 * u + 0.78 * u * u * u);
-    for (let i = 0; i < p.count; i++) {
-      const x = warp(p.getX(i)), z = warp(p.getZ(i));
-      let y = terrainHeight(x, z) + creekCarve(x, z);
-      p.setXYZ(i, x, y, z);
-      // colour variation: clearing slightly greener, creek banks darker/wetter, under the cabin dark
-      const n = 0.85 + 0.3 * (Math.sin(x * 0.37 + z * 0.11) * 0.5 + Math.sin(x * 0.13 - z * 0.29 + 2) * 0.5);
-      let r = n, g = n, b = n;
-      const clearing = smooth(4, 8, x) * (1 - smooth(30, 36, x)) * (1 - smooth(16, 24, Math.abs(z)));
-      r *= 1 - 0.12 * clearing; g *= 1 + 0.05 * clearing; b *= 1 - 0.15 * clearing;
-      const wet = 1 - smooth(1.5, 4.5, Math.abs(x - creekCenter(z)));
-      r *= 1 - 0.35 * wet; g *= 1 - 0.32 * wet; b *= 1 - 0.28 * wet;
-      const under = (1 - smooth(CABIN.halfX, CABIN.halfX + 0.6, Math.abs(x))) * (1 - smooth(CABIN.halfZ, CABIN.halfZ + 0.6, Math.abs(z)));
-      r *= 1 - 0.6 * under; g *= 1 - 0.6 * under; b *= 1 - 0.6 * under;
-      col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    const ft = T.forestFloor();
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / ft.tile[0], p.getZ(i) / ft.tile[1]);
-    const mat = new THREE.MeshStandardMaterial({ map: ft.map, normalMap: ft.normalMap, roughnessMap: ft.roughnessMap, roughness: 1, vertexColors: true, envMap: env, envMapIntensity: 0.9 });
-    mat.normalScale.set(1.2, 1.2);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'terrain';
-    mesh.receiveShadow = quality.shadows;
-    group.add(mesh);
-  }
+  // ---------------------------------------------------------------- terrain (js/world/Terrain.js)
+  const terrain = buildTerrain(quality, env);
+  group.add(terrain.mesh);
 
   // ---------------------------------------------------------------- tree placement
   const cell = 2, grid = new Map();
@@ -594,25 +554,6 @@ export function buildForest(scene, quality, lighting) {
     group.add(water);
   }
 
-  // ---------------------------------------------------------------- distant treeline layers
-  const treelineMats = [];
-  {
-    const layers = [[66, 0.75, 1, 22]];
-    for (const [rad, k, seed, h] of layers) {
-      const geo = new THREE.CylinderGeometry(rad, rad, h, 48, 1, true);
-      geo.translate(0, h / 2 - 6, 0);
-      const t = T.treeline(seed); t.repeat.set(7, 1);
-      const fc = new THREE.Color().setRGB(0.028 * k, 0.036 * k, 0.048 * k, THREE.LinearSRGBColorSpace);
-      const mat = new THREE.MeshBasicMaterial({ color: fc, map: t, alphaTest: 0.5, side: THREE.BackSide, fog: false });
-      mat.userData.k = k;
-      treelineMats.push(mat);
-      const m = new THREE.Mesh(geo, mat);
-      m.name = 'treeline-' + rad;
-      m.renderOrder = -5;
-      group.add(m);
-    }
-  }
-
   // ---------------------------------------------------------------- mist
   const mists = [];
   {
@@ -651,8 +592,6 @@ export function buildForest(scene, quality, lighting) {
       s.material.opacity = u.base * (1 + 0.15 * Math.sin(time * 0.1 + u.ph)) * (1 + flash * 2.5);
     }
     rain.update(time, flash);
-    // the distant layer is unfogged; keep it a shade darker than the fog, including during lightning
-    if (scene.fog) for (const m of treelineMats) m.color.copy(scene.fog.color).multiplyScalar(m.userData.k);
   }
 
   // Replace the built-in rocks with the Blender rock family (assets/models/rocks.glb). Returns true if used.
@@ -688,7 +627,7 @@ export function buildForest(scene, quality, lighting) {
     return true;
   }
 
-  return { group, update, rain: rain.mesh, useRocks, obstacles };
+  return { group, update, rain: rain.mesh, useRocks, obstacles, terrain };
 }
 
 // Close-up sharpness for the baked rocks: a small tiling grain (normal + brightness) on top of the atlas.

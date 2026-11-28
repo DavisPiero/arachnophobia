@@ -212,7 +212,6 @@ export const Config = {
     duskTime: 60,            // the light goes; the first wave starts when dusk ends
     dawnTime: 12,            // after the last wave of the night, before the day starts again
     clock: { dayStart: 7, duskStart: 19, nightStart: 21 },  // the wall clock's hour at each change (night runs to 6)
-    leash: 58,               // how far from the cabin you can walk (m) before the forest turns you back (the basin's cliffs are S2)
     huntRange: 24,           // outside at night: spiders on the ground within this range leave their lane for you
     pack: 6,                 // things you can carry at once
     items: {                 // what lies in the forest each morning: how many, and what one is worth when you get home

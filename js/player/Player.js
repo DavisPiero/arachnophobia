@@ -1,7 +1,7 @@
 // First-person player: walking, looking, collisions inside the cabin, footsteps, health.
 import * as THREE from 'three';
 import { Config } from '../core/Config.js';
-import { CABIN, DOOR } from '../world/Layout.js';
+import { CABIN, DOOR, CRATER, craterOverrun } from '../world/Layout.js';
 
 const C = Config.player;
 
@@ -26,7 +26,6 @@ export class Player {
     this.canLeave = false;
     this.obstacles = null;            // js/world/Obstacles.js: trunks, rocks, logs
     this.groundAt = () => 0;          // ground height outside
-    this.leash = 60;                  // how far from the cabin you can go
     this.stepTimer = 0;
     this.bobPhase = 0;
     this.shake = 0;
@@ -139,10 +138,13 @@ export class Player {
       p.x = THREE.MathUtils.clamp(p.x, -CABIN.halfX + r, CABIN.halfX - r);
       p.z = THREE.MathUtils.clamp(p.z, -CABIN.halfZ + r, CABIN.halfZ - r);
     } else {
-      // outside: the trees and rocks, and the dark past the leash turns you back
+      // outside: the trees and rocks, and the scree at the foot of the crater's cliffs turns you back
       this.obstacles?.push(p, r);
-      const d = Math.hypot(p.x, p.z);
-      if (d > this.leash) { p.x *= this.leash / d; p.z *= this.leash / d; }
+      const over = craterOverrun(p.x, p.z);
+      if (over > 0) {
+        const dx = p.x - CRATER.x, dz = p.z - CRATER.z, d = Math.hypot(dx, dz);
+        p.x -= dx / d * over; p.z -= dz / d * over;
+      }
     }
     // push out of furniture boxes (circle vs box), a few passes for corners
     for (let pass = 0; pass < 2; pass++) {

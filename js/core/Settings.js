@@ -22,7 +22,7 @@ const DEFAULTS = {
   invertY: false,
   hints: true,        // short first-time prompts
   difficulty: 'normal', // easy | normal | hard (Config.difficulty; applies to spiders that arrive from now on)
-  quality: 'auto',    // auto | low | high (takes effect on reload)
+  quality: 'auto',    // auto | low | medium | high | ultra (applies at once)
   effects: true,      // film grain, colour fringing, vignette
   brightness: 1,      // 0.7 .. 1.6
   fov: 72,            // field of view, degrees (narrow screens get +8)
