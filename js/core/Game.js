@@ -1,5 +1,6 @@
 // Owns every system and runs the game states: boot -> loading -> title -> playing <-> paused -> gameover.
 // boot waits for the first click/tap/key (it unlocks sound), loading shows the boot log, title is the main menu.
+import { ViewLight } from '../player/ViewLight.js';
 import * as THREE from 'three';
 import { Config } from './Config.js';
 import { Quality, isTouch, onQualityChange } from './Quality.js';
@@ -86,6 +87,7 @@ export class Game {
     this.scene.add(this.weapon.holeGroup);
     this.table = new AmmoTable({ player: this.player, weapon: this.weapon, audio: this.audio, events, tableVisual: this.world.cabin.ammoTable });
     this.flashlight = new Flashlight({ camera: this.camera, audio: this.audio, events, quality: Quality });
+    this.viewLight = new ViewLight({ viewScene: this.weapon.viewScene, scene: this.scene, lighting: this.world.lighting, flashlight: this.flashlight, player: this.player, camera: this.camera });
     this.eyes = new EyesSystem({ scene: this.scene, audio: this.audio });
     this.spiders = new SpiderManager({ scene: this.scene, audio: this.audio, events, quality: Quality, windows: this.windows, colliders: this.world.cabin.colliders });
     this.spiders.flashlight = this.flashlight;
@@ -492,10 +494,7 @@ export class Game {
     this.player.lookScale = THREE.MathUtils.lerp(1, Config.weapon.aimLookScale, this.weapon.aimK);
     this.hud.setAim(this.weapon.aimK > 0.6);
     this.input.touch.setTorchOn(this.flashlight.on);
-    // the gun picks up the lantern's warmth depending on how close you are to it
-    const dl = this.camera.position.distanceTo(LANTERN.position);
-    this.weapon.viewKey.intensity = Config.render.viewKeyMin + 2.0 / (1 + dl * dl * 0.35) * (this.world.lighting.lantern.intensity / (this.lanternBase ||= this.world.lighting.lantern.intensity || 1))
-      + this.flashlight.level * 1.2 + this.survival.light * (this.player.outside ? 2.2 : 0.6);   // daylight on your hands
+    this.viewLight.update(dt);   // the hands and gun take the world's light where you stand
     this.audio.update(dt);
 
     // HUD

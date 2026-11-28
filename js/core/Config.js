@@ -102,8 +102,12 @@ export const Config = {
     exposure: 1.15,          // tone mapping exposure, desktop
     exposureLow: 1.25,       // phones: dimmer screens, often lower brightness settings (was 1.32; the crater's night read a touch too bright, 2026-11-28)
     viewAlbedo: 3.4,         // hands and gun: multiplies the baked colour textures (they average ~3% reflectance)
-    viewAmbient: 1.4,        // hands and gun: soft warm fill (was 0.32)
-    viewKeyMin: 1.3,         // hands and gun: the warm key light never drops below this (was 0.5)
+    // hands and gun (js/player/ViewLight.js copies the world's lights): how much of each they take
+    viewSky: 2.2,            // the hemisphere sky light
+    viewSun: 1.4,            // the sun or moon
+    viewLamps: 1.0,          // lanterns, fires, flares near you
+    viewEnv: 1.3,            // the sky reflections
+    viewFloor: 0.35,         // a faint fill so your hands never vanish completely (phones were pitch black once)
     spiderFill: 0.1,         // spiders: a faint light of their own (inside the cabin)
     // lens: slight barrel distortion ("optics compensation"), the middle ~10% larger, corners stay put. Off with film
     // effects in Settings. 0 = flat.
@@ -225,7 +229,7 @@ export const Config = {
   day: {
     sun: 2.6,                // directional light at full day under a clear sky (cloud cover takes up to 62% off)
     hemi: 1.5,
-    fogDensity: 0.011,       // the distance haze by day (visual pass: thinner, so the crater shows; the ground fog does the rest)
+    fogDensity: 0.021,       // the distance haze by day (overhaul: thick again, half gone at ~40 m, gone by ~100 m; user wants fog to hide the far world)
     fogColor: [0.24, 0.26, 0.27],   // linear RGB: pale grey mist
     exposure: 0.85,          // x the night exposure at full day
   },

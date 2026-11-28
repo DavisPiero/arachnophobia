@@ -41,7 +41,7 @@ export function buildWorld(scene, renderer, quality, events, camera) {
         daylight: lighting.daylight, dayNumber: world.dayNumber, night: lighting.daylight < 0.02,
         lights: [lighting.lantern, lighting.wallLamp, lighting.stoveLight], spot: world.spot,
       });
-      lighting.setWeather({ cloud: W.state.cloud, rain: W.state.rain });
+      lighting.setWeather({ cloud: W.state.cloud, rain: W.state.rain, mist: W.state.mist });
       forest.terrain.update(time, W.state.wet, W.state.rain);
       forest.places.update(time, lighting.daylight);
       world.wet = W.state.wet;

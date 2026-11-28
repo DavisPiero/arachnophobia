@@ -5,7 +5,7 @@
 //  - Drops end at the ground (a height map of the terrain) and splash there; puddles ripple (Terrain.js).
 //  - Water runs off the cabin's eaves in strings of drops.
 //  - Everything gets wet while it rains (darker, shinier ground and wood) and dries out slowly by day.
-//  - Each day picks its weather: clear, overcast or drizzle; nights rain, as they always have (the horror needs it).
+//  - Each day picks its weather: overcast, mist or drizzle (never clear: user, 2026-11-28); nights rain, as they always have (the horror needs it).
 // Lamps and the flashlight light the drops near them; lightning lights them all.
 //
 //   buildWeather({ quality, terrain, trees, roofs }) -> { group, update(dt, time, camera, flash, ctx), applyQuality(q), state }
@@ -277,22 +277,22 @@ export function buildWeather({ quality, trees, roofs = [] }) {
   buildSplash(quality.splashes);
 
   // ---- the weather itself
-  const state = { rain: 1, cloud: 0.9, wet: 0.6, kind: 'rain' };
-  let target = { rain: 1, cloud: 0.95 };
-  const KINDS = { clear: { rain: 0, cloud: 0.22 }, overcast: { rain: 0, cloud: 0.8 }, drizzle: { rain: 0.35, cloud: 0.9 }, rain: { rain: 1, cloud: 0.97 } };
+  const state = { rain: 1, cloud: 0.9, wet: 0.6, mist: 0, kind: 'rain' };
+  let target = { rain: 1, cloud: 0.95, mist: 0 };
+  const KINDS = { overcast: { rain: 0, cloud: 0.86 }, mist: { rain: 0, cloud: 0.92, mist: 1 }, drizzle: { rain: 0.35, cloud: 0.95 }, rain: { rain: 1, cloud: 0.97 } };
   let lastDay = -1, first = true;
   /** ctx: { daylight 0..1, dayNumber, night (bool) } */
   function pick(ctx) {
-    if (ctx.night || ctx.daylight < 0.05) { state.kind = 'rain'; return KINDS.rain; }
+    if (ctx.night || ctx.daylight < 0.05) { state.kind = 'rain'; return { ...KINDS.rain, mist: 0 }; }
     if (ctx.dayNumber !== lastDay) {
       lastDay = ctx.dayNumber;
       const r = Math.abs(Math.sin(ctx.dayNumber * 91.7 + 3.1)) % 1;
-      state.kind = ctx.dayNumber === 1 ? 'clear' : r < 0.4 ? 'clear' : r < 0.75 ? 'overcast' : 'drizzle';
+      state.kind = ctx.dayNumber === 1 ? 'overcast' : r < 0.45 ? 'overcast' : r < 0.75 ? 'mist' : 'drizzle';
     }
     // the rain comes back with the dusk
     const k = KINDS[state.kind];
     const dusk = 1 - Math.min(1, ctx.daylight / 0.6);
-    return { rain: k.rain + (1 - k.rain) * dusk * dusk, cloud: k.cloud + (0.97 - k.cloud) * dusk };
+    return { rain: k.rain + (1 - k.rain) * dusk * dusk, cloud: k.cloud + (0.97 - k.cloud) * dusk, mist: (k.mist || 0) * (1 - dusk) };
   }
 
   const _v = new THREE.Vector3();
@@ -303,6 +303,7 @@ export function buildWeather({ quality, trees, roofs = [] }) {
     first = false;
     state.rain += (target.rain - state.rain) * k;
     state.cloud += (target.cloud - state.cloud) * k;
+    state.mist += (target.mist - state.mist) * k;
     // wet: soaks in over a minute of rain, dries over a few minutes (faster in sun)
     if (state.rain > 0.05) state.wet = Math.min(1, state.wet + dt * state.rain / 50);
     else state.wet = Math.max(0, state.wet - dt * (1 + ctx.daylight * 2 * (1 - state.cloud)) / 300);

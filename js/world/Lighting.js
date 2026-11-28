@@ -191,7 +191,7 @@ export function buildLighting(scene, renderer, quality) {
   let flashLevel = 0;
   // daylight, 0 = night (as the game always was) .. 1 = full day. Set by js/survival/DayCycle.js through the game,
   // with the hour (setTime) that moves the sun, and the weather (setWeather) from js/world/Weather.js.
-  let day = 0, hours = 22, cloud = 0.55, rain = 0, fogLevel = quality;
+  let day = 0, hours = 22, cloud = 0.86, rain = 0, mist = 0, fogLevel = quality;
   const D = Config.day;
   const SRGB = THREE.SRGBColorSpace, LIN = THREE.LinearSRGBColorSpace;
   const MOON_DIR = moon.position.clone().normalize();
@@ -209,7 +209,7 @@ export function buildLighting(scene, renderer, quality) {
   let e = 0, f = 0, warm = 0, elev = 0;
   function setDaylight(k) { day = Math.max(0, Math.min(1, k)); computeSky(); }
   function setTime(h) { hours = h; }
-  function setWeather(w) { if (w.cloud != null) cloud = w.cloud; if (w.rain != null) rain = w.rain; }
+  function setWeather(w) { if (w.cloud != null) cloud = w.cloud; if (w.rain != null) rain = w.rain; if (w.mist != null) mist = w.mist; }
   function computeSky() {
     e = day * day * (3 - 2 * day);   // eased: dusk falls off quickly at the end
     f = Math.sqrt(day);              // the mist stays pale longer than the light (else dusk is black fog)
@@ -220,15 +220,15 @@ export function buildLighting(scene, renderer, quality) {
     sunDir.set(Math.cos(elev) * Math.cos(az), Math.sin(elev), Math.cos(elev) * Math.sin(az)).normalize();
     warm = 1 - THREE.MathUtils.smoothstep(elev, 0.04, 0.5);
     sunCol.copy(SUN_HIGH).lerp(SUN_LOW, warm);
-    // fog: pale blue when clear, grey under cloud, amber at sunrise and sunset; thicker in the morning and in rain
+    // fog: grey under the cloud (the sky is always overcast now), amber at sunrise and sunset; thicker in the morning and in rain
     _c.copy(FOG_CLEAR).lerp(FOG_GREY, THREE.MathUtils.smoothstep(cloud, 0.3, 0.9));
     _c.lerp(FOG_MORNING, (1 - THREE.MathUtils.smoothstep(hours, 7, 10.5)) * 0.6);
     _c.lerp(FOG_WARM, warm * (1 - cloud * 0.5) * 0.8).multiplyScalar(THREE.MathUtils.lerp(0.35, 1, THREE.MathUtils.smoothstep(elev, -0.08, 0.25)));
     _dayFog.copy(FOG_COLOR).lerp(_c, e * 0.5 + f * 0.5);
     const morning = 1 - THREE.MathUtils.smoothstep(hours, 7.5, 11);
-    const dayDensity = D.fogDensity * (1 + rain * 0.8 + cloud * 0.3) * (fogLevel.dayFog || 1);
+    const dayDensity = D.fogDensity * (1 + rain * 0.35 + mist * 0.45) * (fogLevel.dayFog || 1);
     scene.fog.density = THREE.MathUtils.lerp(NIGHT_FOG_DENSITY, dayDensity, f);
-    FOGX.height = THREE.MathUtils.lerp(0.012, 0.018 + 0.05 * morning + 0.02 * rain + 0.012 * warm, f);
+    FOGX.height = THREE.MathUtils.lerp(0.012, 0.03 + 0.05 * morning + 0.02 * rain + 0.03 * mist + 0.012 * warm, f);
     FOGX.falloff = THREE.MathUtils.lerp(3.5, 5 + 3 * morning, f);
     FOGX.noise = fogLevel.fogNoise ? 0.85 : 0;
     hemi.color.copy(HEMI_SKY).lerp(_c.copy(DAY_SKY).lerp(WARM_SKY, warm), e);
