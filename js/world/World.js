@@ -34,13 +34,25 @@ export function buildWorld(scene, renderer, quality, events, camera) {
   function update(dt, time) {
     lighting.update(dt, time, camera);
     forestUpdate(dt, time);
-    if (camera) forest.vegetation.update(dt, time, camera);
+    if (camera) {
+      forest.vegetation.update(dt, time, camera);
+      const W = forest.weather;
+      W.update(dt, time, camera, lighting.flashLevel, {
+        daylight: lighting.daylight, dayNumber: world.dayNumber, night: lighting.daylight < 0.02,
+        lights: [lighting.lantern, lighting.wallLamp, lighting.stoveLight], spot: world.spot,
+      });
+      lighting.setWeather({ cloud: W.state.cloud, rain: W.state.rain });
+      forest.terrain.update(time, W.state.wet, W.state.rain);
+      world.wet = W.state.wet;
+    }
   }
+  const world = { dayNumber: 1, spot: null, wet: 0 };
 
   /** Graphics level changed while playing (Quality.setQualityTier). */
   function applyQuality(q) {
     forest.terrain.applyQuality(q);
     forest.vegetation.applyQuality(q);
+    forest.weather.applyQuality(q);
     lighting.applyQuality?.(q);
     forest.applyQuality?.(q);
     retier(q);
@@ -56,7 +68,7 @@ export function buildWorld(scene, renderer, quality, events, camera) {
     return used;
   }
 
-  return {
+  return Object.assign(world, {
     loadAssets, assetsUsed: used, applyQuality,
     cabin: {
       group: cabin.group,
@@ -81,6 +93,7 @@ export function buildWorld(scene, renderer, quality, events, camera) {
       setFire: lighting.setFire,
       setDaylight: lighting.setDaylight,
       setTime: lighting.setTime,
+      onDay: (n) => { world.dayNumber = n; },
       setWeather: lighting.setWeather,
       get sunDir() { return lighting.sunDir; },
       get cloud() { return lighting.cloud; },
@@ -88,5 +101,5 @@ export function buildWorld(scene, renderer, quality, events, camera) {
       get flashLevel() { return lighting.flashLevel; },
     },
     update,
-  };
+  });
 }

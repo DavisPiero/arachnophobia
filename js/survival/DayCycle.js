@@ -35,6 +35,7 @@ export class DayCycle {
     this.t = 0;
     if (phase === 'night') this.waves.nextNight();
     if (phase === 'day') { this.day++; this.lightFrom = this.light; }
+    if (this.lighting.onDay) this.lighting.onDay(this.day);
     this.events.emit('dayPhase', { phase, day: this.day });
   }
 

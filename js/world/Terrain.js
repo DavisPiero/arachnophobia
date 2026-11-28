@@ -185,11 +185,12 @@ function terrainMaterial(env, quality, U) {
         diffuseColor.rgb *= tc;
       `)
       .replace('#include <roughnessmap_fragment>', `
-        float roughnessFactor = mix(tm.r, tm.r * 0.45 + 0.08, uWet);
+        float roughnessFactor = mix(tm.r, max(tm.r * 0.55, 0.3), uWet);
         roughnessFactor = mix(roughnessFactor, 0.04, puddle);
       `)
       .replace('#include <normal_fragment_maps>', `
-        vec3 wn = normalize(N0 + tn * mix(1.1, 0.25, puddle));
+        float nk = mix(1.1, 0.7, uWet) / (1.0 + length(vViewPosition) * 0.03);
+        vec3 wn = normalize(N0 + tn * mix(nk, 0.15, puddle));
         if (puddle > 0.0 && uRipple > 0.0) {
           // rain rings on the water
           vec2 g = vTW.xz * 3.0; vec2 cell = floor(g); vec2 f = fract(g) - 0.5;

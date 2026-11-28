@@ -129,7 +129,7 @@ export class AtmosPass extends Pass {
     u.uNear.value = cam.near; u.uFar.value = cam.far;
     // the scattering follows the fog; little of it indoors
     const day = SKY_UNIFORMS.uDay.value;
-    u.uScatter.value = (0.035 + FOGX.height * 0.8) * (1 - day * 0.55) * (this.inside() ? 0.12 : 1);
+    u.uScatter.value = (0.035 + FOGX.height * 0.8) * (1 - day * 0.55) * (this.inside() ? 0 : 1);
     // point lights: re-collect now and then, keep the strongest few near the camera
     this.lightTimer -= dt;
     if (this.lightTimer <= 0) {
@@ -156,7 +156,7 @@ export class AtmosPass extends Pass {
       u.uSpotPos.value.copy(p); u.uSpotDir.value.copy(t).sub(p).normalize();
       u.uSpotCos.value.set(Math.cos(s.angle), Math.cos(s.angle * (1 - s.penumbra * 0.9)));
       u.uSpotRange.value = Math.min(s.distance || 25, 30);
-      this._c.copy(s.color).multiplyScalar(s.intensity * 0.012);
+      this._c.copy(s.color).multiplyScalar(s.intensity * 0.008);
       u.uSpotCol.value.set(this._c.r, this._c.g, this._c.b);
     } else u.uSpotCol.value.set(0, 0, 0);
     // sun shafts, high and up, when the sun is up and in front of you

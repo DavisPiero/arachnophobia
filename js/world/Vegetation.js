@@ -431,5 +431,5 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     return true;
   }
 
-  return { group, update, applyQuality, useModels, uniforms: FOLIAGE_U, counts: () => ({ trees: trees.length, rim: rim.length, grass: ground.grass.length, ferns: ground.ferns.length }) };
+  return { group, update, applyQuality, useModels, uniforms: FOLIAGE_U, trees, counts: () => ({ trees: trees.length, rim: rim.length, grass: ground.grass.length, ferns: ground.ferns.length }) };
 }

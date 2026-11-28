@@ -17,6 +17,7 @@ const LANE_CLEAR = 1.6;     // trunks/rocks/logs stay this far from a route poly
 // ------------------------------------------------------------------ shared helpers
 import { creekCenter, creekCarve, groundHeight, buildTerrain } from './Terrain.js';
 import { buildVegetation } from './Vegetation.js';
+import { buildWeather } from './Weather.js';
 export { creekCenter, groundHeight };
 
 const routeSegs = [];
@@ -426,8 +427,8 @@ export function buildForest(scene, quality, lighting) {
   }
 
   // ---------------------------------------------------------------- rain
-  const rain = buildRain(quality);
-  group.add(rain.mesh);
+  const weather = buildWeather({ quality, trees: vegetation.trees, roofs: [] });
+  group.add(weather.group);
 
   function update(dt, time, flash = 0) {
     U.uTime.value = time;
@@ -439,7 +440,6 @@ export function buildForest(scene, quality, lighting) {
       s.position.z = u.z + Math.cos(time * 0.025 + u.ph) * 1.0;
       s.material.opacity = u.base * (1 + 0.15 * Math.sin(time * 0.1 + u.ph)) * (1 + flash * 2.5);
     }
-    rain.update(time, flash);
   }
 
   // Replace the built-in rocks with the Blender rock family (assets/models/rocks.glb). Returns true if used.
@@ -475,7 +475,7 @@ export function buildForest(scene, quality, lighting) {
     return true;
   }
 
-  return { group, update, rain: rain.mesh, useRocks, obstacles, terrain, vegetation };
+  return { group, update, rain: weather.group, weather, useRocks, obstacles, terrain, vegetation };
 }
 
 // Close-up sharpness for the baked rocks: a small tiling grain (normal + brightness) on top of the atlas.
@@ -567,80 +567,3 @@ function buildShed(quality, env) {
 
 // ------------------------------------------------------------------ rain
 // Line streaks animated in the vertex shader. Volume around the cabin, nothing under the roof.
-function buildRain(quality) {
-  const n = quality.rainDrops;
-  const R = T.rng(55);
-  const pos = new Float32Array(n * 2 * 3), end = new Float32Array(n * 2), seed = new Float32Array(n * 2);
-  const ex = CABIN.halfX + CABIN.wallThickness + CABIN.eaveOverhang + 0.15, ez = CABIN.halfZ + CABIN.wallThickness + CABIN.eaveOverhang + 0.15;
-  let k = 0;
-  while (k < n) {
-    // denser close to the walls (where the windows are), thinner far out
-    const a = R() * Math.PI * 2, r = 3 + Math.pow(R(), 1.6) * 16;
-    const x = Math.cos(a) * r * 1.0, z = Math.sin(a) * r * 1.15;
-    if (Math.abs(x) < ex && Math.abs(z) < ez) continue;
-    const y = R() * 9, s = R();
-    for (let e = 0; e < 2; e++) { const i = k * 2 + e; pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; end[i] = e; seed[i] = s; }
-    k++;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
-  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2, 0), 30);
-  const wins = WINDOWS.map((w) => w.center.clone().addScaledVector(w.normal, 0.5));
-  const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uTime: { value: 0 }, uFlash: { value: 0 }, uWin: { value: wins }, uWind: { value: new THREE.Vector2(0.35, 0.15) },
-    }]),
-    vertexShader: /* glsl */`
-      uniform float uTime;
-      uniform vec2 uWind;
-      attribute float aEnd;
-      attribute float aSeed;
-      varying float vEnd;
-      varying vec3 vWorld;
-      varying float vDist;
-      #include <fog_pars_vertex>
-      void main() {
-        float speed = 7.5 + aSeed * 2.5;
-        float y = mod(position.y - uTime * speed, 9.0) - 2.0;
-        vec3 p = vec3(position.x, y, position.z);
-        p.xz += uWind * (y + 2.0) * 0.15;
-        float len = 0.32 + aSeed * 0.2;
-        p.y += aEnd * len;
-        p.xz += aEnd * len * uWind * 0.15;
-        vEnd = aEnd;
-        vWorld = p;
-        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-        vDist = -mvPosition.z;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: /* glsl */`
-      uniform float uFlash;
-      uniform vec3 uWin[3];
-      varying float vEnd;
-      varying vec3 vWorld;
-      varying float vDist;
-      #include <common>
-      #include <fog_pars_fragment>
-      void main() {
-        float warm = 0.0;
-        for (int i = 0; i < 3; i++) warm += smoothstep(2.6, 0.2, distance(vWorld, uWin[i]));
-        vec3 c = vec3(0.32, 0.36, 0.42) + vec3(0.9, 0.55, 0.25) * warm * 0.45 + vec3(1.0) * uFlash * 1.2;
-        float a = (0.16 + 0.12 * warm + 0.4 * uFlash) * smoothstep(0.25, 1.2, vDist) * (0.4 + 0.6 * vEnd);
-        gl_FragColor = vec4(c, a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`,
-  });
-  const mesh = new THREE.LineSegments(geo, mat);
-  mesh.name = 'rain';
-  mesh.renderOrder = 3;
-  return {
-    mesh,
-    update(time, flash) { mat.uniforms.uTime.value = time; mat.uniforms.uFlash.value = Math.min(1, flash); },
-  };
-}

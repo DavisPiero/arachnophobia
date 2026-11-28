@@ -29,7 +29,7 @@ const SKY_GLSL = /* glsl */`
     return mix(mix(sHash(i), sHash(i + vec2(1, 0)), f.x), mix(sHash(i + vec2(0, 1)), sHash(i + vec2(1, 1)), f.x), f.y);
   }
   float sFbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * sNoise(p); p = p * 2.03 + 1.7; a *= 0.5; } return s; }
-  vec3 skyColor(vec3 dir, bool disk) {
+  vec3 skyColor(vec3 dir, bool disk, bool env) {
     float e = dir.y;
     float mu = max(dot(dir, uSunDir), 0.0);
     // --- night: the old palette, a little cloud texture in the moonlight
@@ -61,7 +61,9 @@ const SKY_GLSL = /* glsl */`
     if (disk) day += uSunCol * smoothstep(0.99955, 0.9998, mu) * 12.0 * (1.0 - smoothstep(0.5, 0.9, uCloud));
     vec3 col = mix(night, day, uDay);
     // meet the fog at the horizon, and under it
-    col = mix(col, uHorizon, (1.0 - smoothstep(-0.03, 0.22, e)) * mix(0.6, 1.0, uDay));
+    // (the reflections keep the old night's brighter horizon band: guns and wet wood at night are tuned to it)
+    col = mix(col, uHorizon, (1.0 - smoothstep(-0.03, 0.22, e)) * (env ? uDay : mix(0.6, 1.0, uDay)));
+    if (env) col += vec3(0.008, 0.011, 0.016) * (1.0 - uDay) * (1.0 - smoothstep(0.0, 0.5, abs(e - 0.02)));
     col += vec3(0.35, 0.38, 0.45) * uFlash * (0.4 + 0.6 * smoothstep(-0.1, 0.4, e));
     return col;
   }`;
@@ -81,7 +83,7 @@ export function buildSkyDome() {
       varying vec3 vDir;
       #include <common>
       void main() {
-        gl_FragColor = vec4(skyColor(normalize(vDir), true), 1.0);
+        gl_FragColor = vec4(skyColor(normalize(vDir), true, false), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -110,9 +112,9 @@ export function buildSkyEnv(renderer) {
       void main() {
         float phi = (vUv.x - 0.5) * 6.2831853, th = (vUv.y - 0.5) * 3.1415927;
         vec3 d = vec3(cos(th) * cos(phi), sin(th), cos(th) * sin(phi));
-        vec3 c = skyColor(d, false);
+        vec3 c = skyColor(d, false, true);
         // the ground half: what the forest floor bounces back
-        c = mix(c, uHorizon * 0.35, smoothstep(0.0, -0.25, d.y));
+        c = mix(c, mix(vec3(0.003, 0.0035, 0.004), uHorizon * 0.35, uDay), smoothstep(0.0, -0.25, d.y));
         gl_FragColor = vec4(c, 1.0);
       }`,
   })));
