@@ -22,7 +22,7 @@ export const VIEWS = {
   far:     { x: 4, z: -40, yaw: -0.4, pitch: 0.12, phase: 'day', t: 120 },
   tower:   { x: 70, z: -76, yaw: 0.6, pitch: 0.15, phase: 'day', t: 120 },
   shed:    { x: -4, z: 18, yaw: 1.2, pitch: 0.0, phase: 'day', t: 120 },
-  bush:    { x: 9, z: -14, yaw: 0.0, pitch: -0.1, phase: 'day', t: 120 },
+  bush:    { x: 9, z: -18, yaw: 0.0, pitch: -0.1, phase: 'day', t: 120 },
   dusk:    { x: 14, z: 12, yaw: 0.85, pitch: 0.05, phase: 'dusk', t: 40 },
   night:   { x: 6, z: 9, yaw: 0.6, pitch: 0.0, phase: 'night', t: 5, light: true },
   inside:  { x: 0, z: 0.8, yaw: 0, pitch: -0.05, phase: 'night', t: 5 },
@@ -30,7 +30,7 @@ export const VIEWS = {
 };
 
 const names = Object.keys(VIEWS).filter((n) => !only.length || only.includes(n));
-const dog = watchdog(120 + names.length * 45, 'views');
+const dog = watchdog(180 + names.length * 100, 'views');
 const port = 8200 + Math.floor(Math.random() * 500);
 const server = await startServer(port);
 const browser = await chromium.launch({ headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

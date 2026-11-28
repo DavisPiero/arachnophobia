@@ -14,15 +14,20 @@ import { groundHeight, creekCenter, slopeAt, pathDistance } from './Terrain.js';
 import { tex } from './TexLoader.js';
 import { SKY_UNIFORMS } from './Sky.js';
 
-export const SPECIES = ['pine_0', 'pine_1', 'spruce_0', 'spruce_1', 'fir_0', 'fir_1'];
-const FOLIAGE_U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(0, 0, 0) } };
+// four shapes of each species (overhaul: plain, leaning, one-sided, broken top); indices: pine 0-3, spruce 4-7, fir 8-11
+export const SPECIES = ['pine', 'spruce', 'fir'].flatMap((sp) => [0, 1, 2, 3].map((i) => `${sp}_${i}`));
+const PINE = 0, SPRUCE = 4, FIR = 8;
+const FOLIAGE_U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(0, 0, 0) },
+  uPush: { value: new THREE.Vector4(1e5, 1e5, 1e5, 1e5) } };   // where you are (xy) and where you were a moment ago (zw)
 
 // ------------------------------------------------------------------ shader patch: wind, fade-out, light through leaves
-function foliage(mat, { wind = 0.0003, fade = null, translucent = 0, cards = 0 } = {}) {
+// push: { r, amt, tree } bends the plant away from you as you walk through it (overhaul). Two points push: where you
+// are and where you were a moment ago, so a branch you pass swings back gently instead of snapping.
+function foliage(mat, { wind = 0.0003, fade = null, translucent = 0, cards = 0, push = null } = {}) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, FOLIAGE_U);
     if (fade) sh.uniforms.uFade = fade;
-    sh.vertexShader = `uniform float uTime;\nuniform float uWind;\n${fade ? 'uniform vec2 uFade;\n' : ''}${cards ? 'attribute float aCell;\n' : ''}` + sh.vertexShader
+    sh.vertexShader = `uniform float uTime;\nuniform float uWind;\nuniform vec4 uPush;\n${fade ? 'uniform vec2 uFade;\n' : ''}${cards ? 'attribute float aCell;\n' : ''}` + sh.vertexShader
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         ${cards ? `#ifdef USE_MAP
           vMapUv.x = (vMapUv.x + aCell) / ${cards.toFixed(1)};
@@ -47,6 +52,22 @@ function foliage(mat, { wind = 0.0003, fade = null, translucent = 0, cards = 0 }
         float sway = (sin(uTime * 0.9 + ph) * 0.7 + sin(uTime * 2.1 + ph * 1.9) * 0.3) * gust * uWind * ${wind.toFixed(5)} * hgt * hgt;
         mvPosition.x += sway;
         mvPosition.z += sway * 0.45;
+        ${push ? `{
+          vec2 dA = wp.xz - uPush.xy, dB = wp.xz - uPush.zw;
+          float lA = length(dA), lB = length(dB);
+          float kA = 1.0 - smoothstep(${(push.r * 0.2).toFixed(2)}, ${push.r.toFixed(2)}, lA);
+          float kB = (1.0 - smoothstep(${(push.r * 0.2).toFixed(2)}, ${push.r.toFixed(2)}, lB)) * 0.6;
+          float k = max(kA, kB);
+          if (k > 0.0) {
+            vec2 dir = normalize(dA / max(lA, 1e-3) * kA + dB / max(lB, 1e-3) * kB + vec2(1e-5));
+            float lever = ${push.tree
+              ? 'smoothstep(0.2, 1.3, length(wp.xz - org.xz)) * (1.0 - smoothstep(1.9, 2.9, wp.y - org.y))'
+              : 'smoothstep(0.02, 0.45, hgt)'};
+            float b = k * lever * ${push.amt.toFixed(2)};
+            mvPosition.xz += dir * b;
+            mvPosition.y -= b * 0.3;
+          }
+        }` : ''}
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;`);
     sh.fragmentShader = (translucent ? 'uniform vec3 uSunDir;\nuniform vec3 uSunCol;\n' : '') + sh.fragmentShader
@@ -125,8 +146,8 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   const pick = (x, z) => {
     // pines in the warm south and west, spruce and fir in the damp north and up high
     const north = smooth(-5, -60, z), k = vnoise(x * 0.04, z * 0.04) + north * 0.5 - (x < -10 ? 0.15 : 0);
-    const v = hash2(Math.floor(x * 3), Math.floor(z * 3)) < 0.5 ? 0 : 1;
-    return k < 0.38 ? 0 + v : k < 0.75 ? 2 + v : 4 + v;
+    const v = Math.min(3, Math.floor(hash2(Math.floor(x * 3), Math.floor(z * 3)) * 4));
+    return (k < 0.38 ? PINE : k < 0.75 ? SPRUCE : FIR) + v;
   };
 
   // all trees: { x, y, z, s, ry, v } ; v = species index
@@ -142,7 +163,9 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   };
   const occupy = (x, z, r) => { const k = Math.floor(x / cell) * 10007 + Math.floor(z / cell); if (!grid.has(k)) grid.set(k, []); grid.get(k).push([x, z, r]); };
   const add = (x, z, s, v, solid = true) => {
-    trees.push({ x, y: groundHeight(x, z) - 0.15 * s, z, s, ry: R() * Math.PI * 2, v, k: R() });
+    // each tree its own lean and shade of green (overhaul: they all looked the same)
+    trees.push({ x, y: groundHeight(x, z) - 0.15 * s, z, s, ry: R() * Math.PI * 2, v, k: R(),
+      lx: (R() - 0.5) * 0.07, lz: (R() - 0.5) * 0.07, sy: 0.9 + R() * 0.2, tint: R() });
     if (solid) obstacles.circle(x, z, 0.36 * s);
   };
 
@@ -150,7 +173,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   for (let k = 0, t = 0; k < 70 && t < 20000; t++) {
     const x = (R() - 0.5) * 40, z = -7.5 - R() * 20;
     if (z > -8.2 || density(x, z) === 0 || tooClose(x, z, 1.4)) continue;
-    add(x, z, 0.17 + R() * 0.2, 2 + (k & 1), false); occupy(x, z, 0.8); k++;
+    add(x, z, 0.17 + R() * 0.2, FIR + (k & 3), false); occupy(x, z, 0.8); k++;
   }
   // the crater: rejection sampling over a disc around the crater centre, closer spacing near the cabin
   // the same trees on every level (what you can bump into must not change); the level only thins the far cards
@@ -172,14 +195,14 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * (CRATER.radius - 12);
     const x = CRATER.x + Math.cos(a) * rr, z = CRATER.z + Math.sin(a) * rr;
     if (Math.hypot(x, z) < 9 || density(x, z) === 0 || tooClose(x, z, 1.2)) continue;
-    add(x, z, 0.14 + R() * 0.22, 2 + Math.floor(R() * 4), false); occupy(x, z, 0.7); k++;
+    add(x, z, 0.14 + R() * 0.22, SPRUCE + Math.floor(R() * 8), false); occupy(x, z, 0.7); k++;
   }
   // on the cliff tops: a dark ragged skyline (always far, so always cards)
   const rim = [];
   for (let k = 0, n = 1200; k < n; k++) {
     const a = R() * Math.PI * 2, rr = CRATER.radius + 12 + R() * 40;
     const x = CRATER.x + Math.cos(a) * rr, z = CRATER.z + Math.sin(a) * rr;
-    rim.push({ x, y: groundHeight(x, z) - 0.3, z, s: 0.8 + R() * 0.6, ry: R() * 6, v: 2 + Math.floor(R() * 4), k: R() * 0.6 });
+    rim.push({ x, y: groundHeight(x, z) - 0.3, z, s: 0.8 + R() * 0.6, ry: R() * 6, v: SPRUCE + Math.floor(R() * 8), k: R() * 0.6, lx: 0, lz: 0, sy: 1, tint: R() });
   }
 
   // ---- materials
@@ -187,11 +210,11 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   barkMat.normalScale.set(1.4, 1.4);
   const fol = tex('foliage', 'c'); fol.wrapS = fol.wrapT = THREE.ClampToEdgeWrapping;
   const leafMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75, vertexColors: true,
-    color: new THREE.Color(1.15, 1.25, 1.15), envMap: env, envMapIntensity: 0.35 }), { translucent: 0.7 });
+    color: new THREE.Color(1.15, 1.25, 1.15), envMap: env, envMapIntensity: 0.35 }), { translucent: 0.7, push: { r: 1.4, amt: 0.5, tree: true } });
   const leafDepth = depthMat(fol);
   const trunkWind = foliage(barkMat.clone(), { wind: 0.0003 });
   const cardTex = tex('treecards', 'c'); cardTex.wrapS = cardTex.wrapT = THREE.ClampToEdgeWrapping;
-  let cardCells = 6;
+  let cardCells = SPECIES.length;
   const cardMat = foliage(new THREE.MeshStandardMaterial({ map: cardTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, color: 0x8e968e }), { wind: 0.00015, cards: cardCells, translucent: 0.3 });
 
   // ---- meshes per species and level
@@ -209,13 +232,14 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     group.add(im);
     return im;
   };
+  const tinted = (im) => { im.setColorAt(0, new THREE.Color(1, 1, 1)); return im; };
   SPECIES.forEach((name, i) => {
     const fb = fallback.conifer[name.split('_')[0]];
-    levels.near.push({ trunk: mk(fb.trunk, trunkWind, cap[i], name + '-trunk', null), leaves: mk(fb.foliage, fallback.needleMat, cap[i], name + '-leaves', fallback.needleDepth) });
-    levels.mid.push({ trunk: mk(fb.trunk, trunkWind, cap[i], name + '-trunk1', null), leaves: mk(fb.foliage, fallback.needleMat, cap[i], name + '-leaves1', fallback.needleDepth) });
+    levels.near.push({ trunk: mk(fb.trunk, trunkWind, cap[i], name + '-trunk', null), leaves: tinted(mk(fb.foliage, fallback.needleMat, cap[i], name + '-leaves', fallback.needleDepth)) });
+    levels.mid.push({ trunk: mk(fb.trunk, trunkWind, cap[i], name + '-trunk1', null), leaves: tinted(mk(fb.foliage, fallback.needleMat, cap[i], name + '-leaves1', fallback.needleDepth)) });
   });
   // far cards: two crossed quads per tree, which cell of the card texture in an instance attribute
-  let cardH = 22, cardW = 22 * 384 / 1024;
+  let cardH = 22, cardW = 22 * 256 / 1024;
   const cardGeo = () => {
     const parts = [0, Math.PI / 2].map((a) => new THREE.PlaneGeometry(cardW, cardH).translate(0, cardH / 2 - 0.2, 0).rotateY(a));
     const g = new THREE.BufferGeometry();
@@ -238,7 +262,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   };
   const allFar = trees.length + rim.length;
   const cardCell = new THREE.InstancedBufferAttribute(new Float32Array(allFar), 1);
-  let cards = mk(cardGeo(), cardMat, allFar, 'tree-cards', null);
+  let cards = tinted(mk(cardGeo(), cardMat, allFar, 'tree-cards', null));
   cards.castShadow = false;
   cards.geometry.setAttribute('aCell', cardCell);
   let usingModels = false;
@@ -284,7 +308,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   };
 
   // ---- grass and ferns around the camera
-  const ground = { grass: [], ferns: [] };
+  const ground = { grass: [], ferns: [], bushes: [] };
   {
     const n = 90000;
     for (let k = 0; k < n; k++) {
@@ -298,13 +322,34 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
       const y = groundHeight(x, z) - 0.04;
       if (R() < meadow * 0.95 + 0.05 + (inClearing(x, z) ? 0.6 : 0)) ground.grass.push([x, y, z, (0.7 + R() * 0.6) * (meadow > 0.4 || inClearing(x, z) ? 1.2 : 0.65), R() * 6.28]);
       else if (R() < forest * 0.35 + s.A[0] * 0.3) ground.ferns.push([x, y, z, 0.6 + R() * 0.8, R() * 6.28]);
+      else if (R() < forest * 0.06) ground.bushes.push([x, y + 0.02, z, 0.7 + R() * 0.6, R() * 6.28, Math.floor(R() * 3)]);
     }
   }
+  // grass: real blades (overhaul; the old crossed cards read as dark stiff tufts). A clump of thin tapered blades,
+  // each bent outward in three rows, darker at the root (vertex colour) so a meadow has depth; no texture.
   const grassGeo = (() => {
-    const parts = [0, 1, 2].map((k) => new THREE.PlaneGeometry(0.9, 0.9).translate(0, 0.43, 0).rotateY(k * Math.PI / 3));
-    const g = new THREE.BufferGeometry(); const pos = [], nor = [], uv = [], idx = [];
-    parts.forEach((p) => { const o = pos.length / 3; for (let i = 0; i < 4; i++) { const x = p.attributes.position.getX(i), y = p.attributes.position.getY(i), z = p.attributes.position.getZ(i); pos.push(x, y, z); const nn = new THREE.Vector3(x * 0.3, 1, z * 0.3).normalize(); nor.push(nn.x, nn.y, nn.z); uv.push(0.5 + 0.5 * p.attributes.uv.getX(i), 0.5 * p.attributes.uv.getY(i)); } for (let i = 0; i < 6; i++) idx.push(p.index.array[i] + o); });
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    const pos = [], nor = [], col = [], uv = [], idx = [];
+    const r = rng(311);
+    const blades = quality.level >= 2 ? 14 : 9;
+    for (let b = 0; b < blades; b++) {
+      const a = r() * Math.PI * 2, off = Math.sqrt(r()) * 0.16, h = 0.35 + r() * 0.45, w = 0.022 + r() * 0.018;
+      const bend = 0.08 + r() * 0.25, ox = Math.cos(a) * off, oz = Math.sin(a) * off;
+      const dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;          // leans out along (dx, dz); flat across (sx, sz)
+      const o = pos.length / 3, rows = 3;
+      for (let i = 0; i <= rows; i++) {
+        const t = i / rows, y = h * t, out = bend * t * t, ww = w * (1 - t * 0.92);
+        for (const sg of [-1, 1]) {
+          pos.push(ox + dx * out + sx * ww * sg, y, oz + dz * out + sz * ww * sg);
+          const n = new THREE.Vector3(dx * 0.4, 1, dz * 0.4).normalize(); nor.push(n.x, n.y, n.z);
+          const c = 0.35 + 0.65 * t; col.push(c, c, c);
+          uv.push(0.5, t);
+        }
+      }
+      for (let i = 0; i < rows; i++) { const q = o + i * 2; idx.push(q, q + 1, q + 3, q, q + 3, q + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     return g;
   })();
   const fernGeo = (() => {
@@ -324,14 +369,31 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     return g;
   })();
   const grassFade = { value: new THREE.Vector2(20, 28) }, fernFade = { value: new THREE.Vector2(25, 34) };
-  const grassMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(1.15, 1.15, 0.88), envMap: env, envMapIntensity: 0.15 }), { wind: 0.09, fade: grassFade, translucent: 0.5 });
-  const fernMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.6, color: new THREE.Color(0.9, 0.95, 0.85), envMap: env, envMapIntensity: 0.15 }), { wind: 0.08, fade: fernFade, translucent: 0.5 });
+  const grassMat = foliage(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6, vertexColors: true, color: new THREE.Color(0.32, 0.4, 0.17), envMap: env, envMapIntensity: 0.2 }), { wind: 0.09, fade: grassFade, translucent: 0.5, push: { r: 0.75, amt: 0.35 } });
+  const fernMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.6, color: new THREE.Color(0.9, 0.95, 0.85), envMap: env, envMapIntensity: 0.15 }), { wind: 0.08, fade: fernFade, translucent: 0.5, push: { r: 0.95, amt: 0.4 } });
   const grassIM = new THREE.InstancedMesh(grassGeo, grassMat, 1), fernIM = new THREE.InstancedMesh(fernGeo, fernMat, 1);
   for (const im of [grassIM, fernIM]) { im.frustumCulled = false; im.receiveShadow = true; group.add(im); }
   grassIM.name = 'grass'; fernIM.name = 'ferns';
+  // juniper bushes (from trees.glb; nothing until it loads)
+  const bushFade = { value: new THREE.Vector2(30, 40) };
+  const bushMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75, vertexColors: true,
+    color: new THREE.Color(1.05, 1.15, 1.0), envMap: env, envMapIntensity: 0.3 }), { wind: 0.02, fade: bushFade, translucent: 0.6, push: { r: 1.3, amt: 0.35 } });
+  const stemMat = foliage(new THREE.MeshStandardMaterial({ map: tex('bark', 'c'), roughness: 0.95, color: 0x8a7a6a }), { wind: 0.02, fade: bushFade });
+  const bushIM = [0, 1, 2].map((v) => {
+    const pair = [new THREE.InstancedMesh(new THREE.BufferGeometry(), bushMat, 1), new THREE.InstancedMesh(new THREE.BufferGeometry(), stemMat, 1)];
+    for (const im of pair) { im.frustumCulled = false; im.receiveShadow = true; im.count = 0; im.name = `bush-${v}`; group.add(im); }
+    pair[0].castShadow = quality.level >= 2;
+    return pair;
+  });
+  let bushCap = 0, bushReady = false;
   let grassCap = 0, fernCap = 0;
   function sizeGround(q) {
     grassCap = q.grassCount; fernCap = Math.round(q.grassCount * 0.35 * q.fernDensity);
+    bushCap = Math.round(60 + q.grassCount * 0.02);
+    for (const pair of bushIM) for (const im of pair) {
+      im.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(bushCap * 16), 16);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0;
+    }
     for (const [im, n] of [[grassIM, grassCap], [fernIM, fernCap]]) {
       im.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16);
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -345,9 +407,16 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   let near2 = quality.lodNear ** 2, mid2 = quality.lodMid ** 2, cardKeep = Math.min(1, quality.treeDensity + 0.25), card2 = quality.cardRange ** 2;
   const last = new THREE.Vector3(1e9, 0, 0);
   let timer = 0;
+  const _e = new THREE.Euler(), _c = new THREE.Color();
   function setInst(im, i, t) {
-    _p.set(t.x, t.y, t.z); _q.setFromAxisAngle(_up, t.ry); _s.set(t.s, t.s, t.s);
+    _p.set(t.x, t.y, t.z); _e.set(t.lx || 0, t.ry, t.lz || 0); _q.setFromEuler(_e); _s.set(t.s, t.s * (t.sy || 1), t.s);
     _m.compose(_p, _q, _s); im.setMatrixAt(i, _m);
+    if (im.instanceColor) {
+      // a little lighter or darker, a little yellower or bluer
+      const k = t.tint ?? 0.5, j = ((k * 7.31) % 1) - 0.5;
+      _c.setRGB(0.86 + 0.26 * k + 0.06 * j, 0.9 + 0.2 * k, 0.86 + 0.2 * k - 0.1 * j);
+      im.setColorAt(i, _c);
+    }
   }
   function relod(cam) {
     const cx = cam.x, cz = cam.z;
@@ -364,9 +433,11 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
       for (const [L, n] of [[levels.near[i], nCount[i]], [levels.mid[i], mCount[i]]]) {
         L.trunk.count = L.leaves.count = n;
         L.trunk.instanceMatrix.needsUpdate = L.leaves.instanceMatrix.needsUpdate = true;
+        if (L.leaves.instanceColor) L.leaves.instanceColor.needsUpdate = true;
       }
     });
     cards.count = fc; cards.instanceMatrix.needsUpdate = true; cardCell.needsUpdate = true;
+    if (cards.instanceColor) cards.instanceColor.needsUpdate = true;
     // grass and ferns: the nearest ones, up to the level's count
     for (const [list, im, cap0, fade, base] of [[ground.grass, grassIM, grassCap, grassFade, 26], [ground.ferns, fernIM, fernCap, fernFade, 32]]) {
       const r = base * Math.sqrt(Math.max(0.2, cap0 / 8000)) + 6;
@@ -382,6 +453,18 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
       }
       im.count = n; im.instanceMatrix.needsUpdate = true;
     }
+    if (bushReady) {
+      const r = 34 + Math.min(10, bushCap / 40), r2 = r * r, n = [0, 0, 0];
+      bushFade.value.set(r * 0.75, r);
+      for (const b of ground.bushes) {
+        if ((b[0] - cx) ** 2 + (b[2] - cz) ** 2 > r2 || n[b[5]] >= bushCap) continue;
+        _p.set(b[0], b[1], b[2]); _q.setFromAxisAngle(_up, b[4]); _s.set(b[3], b[3] * 0.9, b[3]);
+        _m.compose(_p, _q, _s);
+        for (const im of bushIM[b[5]]) im.setMatrixAt(n[b[5]], _m);
+        n[b[5]]++;
+      }
+      bushIM.forEach((pair, v) => { for (const im of pair) { im.count = n[v]; im.instanceMatrix.needsUpdate = true; } });
+    }
   }
 
   function update(dt, time, camera) {
@@ -389,11 +472,16 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     FOLIAGE_U.uWind.value = 1 + 0.4 * Math.sin(time * 0.11);
     const day = SKY_UNIFORMS.uDay.value;
     // meadow grass: as dark as it always was at night (the darkness checks are tuned to it), brighter by day
-    grassMat.color.setRGB(0.85 + 0.45 * day, 0.9 + 0.4 * day, 0.75 + 0.25 * day);
+    grassMat.color.setRGB(0.21 + 0.1 * day, 0.26 + 0.1 * day, 0.11 + 0.04 * day);   // blade green (no texture any more)
     FOLIAGE_U.uSunDir.value.copy(day > 0.05 ? SKY_UNIFORMS.uSunDir.value : SKY_UNIFORMS.uMoonDir.value);
     FOLIAGE_U.uSunCol.value.copy(SKY_UNIFORMS.uSunCol.value).multiplyScalar(day * (1 - 0.6 * SKY_UNIFORMS.uCloud.value));
-    timer -= dt;
     const p = camera.getWorldPosition(_p.clone());
+    // what bends the plants: you now, and you a moment ago (it trails you, so branches swing back slowly)
+    const P = FOLIAGE_U.uPush.value;
+    if (P.x > 1e4) P.set(p.x, p.z, p.x, p.z);
+    const lag = 1 - Math.exp(-dt * 2.2);
+    P.set(p.x, p.z, P.z + (p.x - P.z) * lag, P.w + (p.z - P.w) * lag);
+    timer -= dt;
     if (timer <= 0 || p.distanceToSquared(last) > 9) {
       timer = 0.35;
       if (p.distanceToSquared(last) > 0.25) { last.copy(p); relod(p); }
@@ -401,7 +489,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   }
 
   // soft cut-out edges where there is multisampling (medium and up)
-  function a2c(q) { for (const m of [leafMat, grassMat, fernMat, cardMat, cards.material]) { const on = (q.msaa || 0) > 0; if (m.alphaToCoverage !== on) { m.alphaToCoverage = on; m.needsUpdate = true; } } }
+  function a2c(q) { for (const m of [leafMat, fernMat, bushMat, cardMat, cards.material]) { const on = (q.msaa || 0) > 0; if (m.alphaToCoverage !== on) { m.alphaToCoverage = on; m.needsUpdate = true; } } }
   a2c(quality);
   function applyQuality(q) {
     a2c(q);
@@ -422,11 +510,15 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
       set(levels.mid[i].trunk, g(name + '_trunk_lod1') || g(name + '_trunk'), trunkWind, null);
       set(levels.mid[i].leaves, g(name + '_leaves_lod1') || g(name + '_leaves'), leafMat, leafDepth);
     });
+    if (g('bush_0_leaves')) {
+      bushIM.forEach((pair, v) => { pair[0].geometry = g(`bush_${v}_leaves`) || g('bush_0_leaves'); pair[1].geometry = g(`bush_${v}_stems`) || g('bush_0_stems'); });
+      bushReady = true;
+    }
     if (g('dead_0')) statics.dead.geometry = g('dead_0');
     if (g('snag_0')) statics.snag.geometry = g('snag_0');
     if (g('stump_0')) statics.stump.geometry = g('stump_0');
     if (info?.cardHeight) {
-      cardH = info.cardHeight; cardW = cardH * 384 / 1024; cardCells = info.cells || 6;
+      cardH = info.cardHeight; cardW = cardH * (info.cellW || 384) / (info.cellH || 1024); cardCells = info.cells || 6;
       const geo = cardGeo(); geo.setAttribute('aCell', cardCell);
       cards.geometry.dispose(); cards.geometry = geo;
       cards.material = foliage(cardMat.clone(), { wind: 0.00015, cards: cardCells, translucent: 0.3 });
@@ -437,5 +529,5 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     return true;
   }
 
-  return { group, update, applyQuality, useModels, uniforms: FOLIAGE_U, trees, counts: () => ({ trees: trees.length, rim: rim.length, grass: ground.grass.length, ferns: ground.ferns.length }) };
+  return { group, update, applyQuality, useModels, uniforms: FOLIAGE_U, trees, counts: () => ({ trees: trees.length, rim: rim.length, grass: ground.grass.length, ferns: ground.ferns.length, bushes: ground.bushes.length }) };
 }
