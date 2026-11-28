@@ -52,7 +52,8 @@ const SKY_GLSL = /* glsl */`
       float lit = clamp(0.5 + (sFbm(p * 1.1 + uSunDir.xz * 0.08) - n) * 4.0, 0.0, 1.0);
       float shade = mix(0.74, 1.12, smoothstep(0.25, 0.8, n)) * mix(0.93, 1.06, n2) * mix(0.96, 1.04, lit);
       day *= mix(1.0, shade, smoothstep(0.0, 0.3, e));
-      float c = smoothstep(0.42, 0.67, n) * smoothstep(-0.02, 0.18, e);
+      float cover = mix(0.72, 0.2, uCloud);                   // the night's cloud cover, as it always was (the darkness checks)
+      float c = smoothstep(cover, cover + 0.25, n) * smoothstep(-0.02, 0.18, e);
       vec3 cloudNight = vec3(0.012, 0.014, 0.019) + vec3(0.03, 0.035, 0.045) * pow(m, 4.0) * lit;
       night = mix(night, cloudNight, c * 0.8);
     }

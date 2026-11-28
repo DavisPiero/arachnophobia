@@ -375,7 +375,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     return g;
   })();
   const grassFade = { value: new THREE.Vector2(20, 28) }, fernFade = { value: new THREE.Vector2(25, 34) };
-  const grassMat = foliage(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6, vertexColors: true, color: new THREE.Color(0.32, 0.4, 0.17), envMap: env, envMapIntensity: 0.2 }), { wind: 0.09, fade: grassFade, translucent: 0.5, push: { r: 0.75, amt: 0.35 } });
+  const grassMat = foliage(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8, vertexColors: true, color: new THREE.Color(0.32, 0.4, 0.17), envMap: env, envMapIntensity: 0.1 }), { wind: 0.09, fade: grassFade, translucent: 0.5, push: { r: 0.75, amt: 0.35 } });
   const fernMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.6, color: new THREE.Color(0.9, 0.95, 0.85), envMap: env, envMapIntensity: 0.15 }), { wind: 0.08, fade: fernFade, translucent: 0.5, push: { r: 0.95, amt: 0.4 } });
   const grassIM = new THREE.InstancedMesh(grassGeo, grassMat, 1), fernIM = new THREE.InstancedMesh(fernGeo, fernMat, 1);
   for (const im of [grassIM, fernIM]) { im.frustumCulled = false; im.receiveShadow = true; group.add(im); }
@@ -478,7 +478,8 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     FOLIAGE_U.uWind.value = 1 + 0.4 * Math.sin(time * 0.11);
     const day = SKY_UNIFORMS.uDay.value;
     // meadow grass: as dark as it always was at night (the darkness checks are tuned to it), brighter by day
-    grassMat.color.setRGB(0.21 + 0.1 * day, 0.26 + 0.1 * day, 0.11 + 0.04 * day);   // blade green (no texture any more)
+    // by night the blades catch the moon more than the old grass cards did: kept darker so the darkness checks hold
+    grassMat.color.setRGB(0.06 + 0.25 * day, 0.075 + 0.285 * day, 0.032 + 0.118 * day);   // blade green (no texture any more)
     FOLIAGE_U.uSunDir.value.copy(day > 0.05 ? SKY_UNIFORMS.uSunDir.value : SKY_UNIFORMS.uMoonDir.value);
     FOLIAGE_U.uSunCol.value.copy(SKY_UNIFORMS.uSunCol.value).multiplyScalar(day * (1 - 0.6 * SKY_UNIFORMS.uCloud.value));
     const p = camera.getWorldPosition(_p.clone());
