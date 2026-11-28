@@ -23,6 +23,8 @@ function materials(env) {
     return m;
   };
   for (const k of ['siding', 'planks', 'shingles', 'concrete', 'rock', 'deadbark', 'paint']) out[k] = photo(k);
+  out.logs = photo('deadbark', { color: 0x9a8a78 });        // the cabin's log walls (overhaul)
+  out.stone = photo('mossrock', { roughness: 0.95 });       // its stone foundation
   out.tin = photo('tin', { metalness: 0.45, roughness: 0.6 });
   out.rust = photo('rust', { metalness: 0.35, roughness: 0.75 });
   out.paint.roughness = 0.7;
@@ -170,7 +172,7 @@ export function buildPlaces({ env, obstacles, weather }) {
       for (const [mesh, data] of models) {
         if (!mesh.startsWith(name + '__')) continue;
         const key = mesh.slice(name.length + 2);
-        const m = new THREE.Mesh(data.geometry, mats[key] || mats.planks);
+        const m = new THREE.Mesh(data.geometry, mats[key] || mats[key.split('.')[0]] || mats.planks);
         m.castShadow = key !== 'web' && key !== 'dark';
         if (m.castShadow) limitShadow(m, 'dir');   // only the sun and moon: the cabin's lamps would draw them six times
         m.receiveShadow = true;

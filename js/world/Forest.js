@@ -18,6 +18,7 @@ const LANE_CLEAR = 1.6;     // trunks/rocks/logs stay this far from a route poly
 import { creekCenter, creekCarve, groundHeight, buildTerrain } from './Terrain.js';
 import { buildVegetation } from './Vegetation.js';
 import { buildCreek } from './Water.js';
+import { buildProps } from './Props.js';
 import { buildWeather } from './Weather.js';
 import { buildPlaces } from './Places.js';
 export { creekCenter, groundHeight };
@@ -294,6 +295,8 @@ export function buildForest(scene, quality, lighting) {
       dead: deadTreeGeometry(21, 12, false), snag: deadTreeGeometry(33, 10, true), stump: stumpGeo,
     },
   });
+  const props = buildProps({ trees: vegetation.trees, quality, env });   // webs, cocoons, egg sacs (js/world/Props.js)
+  group.add(props.group);
   group.add(vegetation.group);
   obstacles.circle(shedPos.x, shedPos.z, 1.9);
   for (const l of logSegs) obstacles.capsule(...l, 0.4);

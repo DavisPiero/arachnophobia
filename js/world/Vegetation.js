@@ -71,6 +71,12 @@ function foliage(mat, { wind = 0.0003, fade = null, translucent = 0, cards = 0, 
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;`);
     sh.fragmentShader = (translucent ? 'uniform vec3 uSunDir;\nuniform vec3 uSunCol;\n' : '') + sh.fragmentShader
+      // right against your face foliage dissolves (a dither) instead of filling the screen with flat dark cards
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        {
+          float dEye = length(vViewPosition);
+          if (dEye < 0.9 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > smoothstep(0.25, 0.9, dEye)) discard;
+        }`)
       .replace('#include <normal_fragment_begin>',
         THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
     if (translucent) {
@@ -377,7 +383,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   // juniper bushes (from trees.glb; nothing until it loads)
   const bushFade = { value: new THREE.Vector2(30, 40) };
   const bushMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75, vertexColors: true,
-    color: new THREE.Color(1.05, 1.15, 1.0), envMap: env, envMapIntensity: 0.3 }), { wind: 0.02, fade: bushFade, translucent: 0.6, push: { r: 1.3, amt: 0.35 } });
+    color: new THREE.Color(1.5, 1.65, 1.4), envMap: env, envMapIntensity: 0.4 }), { wind: 0.02, fade: bushFade, translucent: 0.6, push: { r: 1.3, amt: 0.35 } });
   const stemMat = foliage(new THREE.MeshStandardMaterial({ map: tex('bark', 'c'), roughness: 0.95, color: 0x8a7a6a }), { wind: 0.02, fade: bushFade });
   const bushIM = [0, 1, 2].map((v) => {
     const pair = [new THREE.InstancedMesh(new THREE.BufferGeometry(), bushMat, 1), new THREE.InstancedMesh(new THREE.BufferGeometry(), stemMat, 1)];

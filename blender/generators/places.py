@@ -11,7 +11,7 @@ import os
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import noise, Matrix, Vector
 
 from lib import common as C
 
@@ -44,6 +44,17 @@ class Kit:
         m = Matrix.Translation((A + B) / 2) @ q.to_matrix().to_4x4()
         bmesh.ops.create_cone(b, cap_ends=cap, segments=seg, radius1=r0, radius2=r1 if r1 is not None else r0, depth=L, matrix=m)
 
+    def stone(self, mat, center, size, rot=0.0, seed=0.0):
+        """A rough stone: an icosphere pushed about by noise, squashed to size (game space)."""
+        b = self.bm(mat)
+        m = Matrix.Translation(C.G(*center)) @ game_rot((0, rot, 0)) @ Matrix.Diagonal((size[0] / 2, size[2] / 2, size[1] / 2, 1))
+        made = bmesh.ops.create_icosphere(b, subdivisions=2, radius=1.0, matrix=Matrix.Identity(4))
+        for v in made['verts']:
+            n = noise.noise(v.co * 1.7 + Vector((seed, seed * 0.7, 0))) * 0.22 + noise.noise(v.co * 4.1 + Vector((0, seed, 3))) * 0.07
+            v.co = v.co * (1 + n)
+            v.co.z = max(v.co.z, -0.75) if v.co.z < 0 else v.co.z      # a flatter bed
+            v.co = m @ v.co
+
     def quad(self, mat, pts):
         b = self.bm(mat)
         vs = [b.verts.new(C.G(*p)) for p in pts]
@@ -53,6 +64,12 @@ class Kit:
         for mat, b in self.parts.items():
             me = bpy.data.meshes.new(f'{self.name}__{mat}')
             bmesh.ops.recalc_face_normals(b, faces=b.faces)
+            # a small bevel on every hard edge: boards and beams catch the light along their edges instead of
+            # reading as sharp CG boxes (overhaul)
+            if mat not in ('fence', 'web', 'dark', 'canvas'):
+                sharp = [e for e in b.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > 1.2]
+                if sharp:
+                    bmesh.ops.bevel(b, geom=sharp, offset=0.012, segments=1, affect='EDGES', clamp_overlap=True)
             b.to_mesh(me)
             b.free()
             ob = bpy.data.objects.new(me.name, me)
@@ -188,19 +205,58 @@ def truck(r):
     # chassis rails
     for sx in (-0.45, 0.45):
         k.box('rust', (sx, 0.75, 0), (0.15, 0.25, L))
-    # wheels: three axles, one sunk and flat
+    # wheels: three axles, one sunk and flat; chunky tyres with a tread ring, a dished hub and lug nuts (overhaul)
     for i, z in enumerate((-2.6, 1.6, 2.9)):
         for sx in (-1, 1):
             sink = 0.25 if (i == 0 and sx < 0) else 0.0
-            k.cyl('rubber', (sx * 1.05, 0.5 - sink, z), (sx * 1.4, 0.5 - sink, z), 0.52, seg=18)
-            k.cyl('rust', (sx * 1.38, 0.5 - sink, z), (sx * 1.42, 0.5 - sink, z), 0.28, seg=12)
-    # cab and hood
-    k.box(paint, (0, 1.75, -2.2), (2.3, 1.6, 1.8))
-    k.box(paint, (0, 1.25, -3.4), (1.9, 0.9, 1.4), (-0.05, 0, 0))
-    k.box('rust', (0, 1.0, -4.15), (2.2, 0.35, 0.2))                            # bumper
-    k.box('dark', (0, 2.05, -3.11), (2.0, 0.6, 0.02), (0.15, 0, 0))             # broken windscreen
-    k.box('dark', (1.16, 2.05, -2.2), (0.02, 0.55, 1.0))
-    k.box(paint, (-1.2, 1.6, -2.0), (0.06, 1.0, 0.9), (0, 0.9, 0))              # the driver's door hanging open
+            y = 0.5 - sink
+            k.cyl('rubber', (sx * 1.02, y, z), (sx * 1.42, y, z), 0.5, seg=24)
+            for t in range(12):                                   # tread blocks
+                aa = t * math.pi / 6
+                k.box('rubber', (sx * 1.22, y + math.sin(aa) * 0.5, z + math.cos(aa) * 0.5), (0.38, 0.07, 0.1), (aa, 0, 0))
+            k.cyl('rust', (sx * 1.41, y, z), (sx * 1.44, y, z), 0.3, 0.26, seg=16)
+            k.cyl('metal', (sx * 1.43, y, z), (sx * 1.47, y, z), 0.1, seg=10)
+            for t in range(6):
+                aa = t * math.pi / 3
+                k.cyl('metal', (sx * 1.43, y + math.sin(aa) * 0.19, z + math.cos(aa) * 0.19), (sx * 1.46, y + math.sin(aa) * 0.19, z + math.cos(aa) * 0.19), 0.025, seg=6)
+    # rounded fenders over the front wheels, flat mudguards over the back pair
+    for sx in (-1, 1):
+        for t in range(9):
+            a0, a1 = math.pi * t / 9, math.pi * (t + 1) / 9
+            p0 = (sx * 1.2, 0.5 + math.sin(a0) * 0.68, -2.6 + math.cos(a0) * 0.68)
+            p1 = (sx * 1.2, 0.5 + math.sin(a1) * 0.68, -2.6 + math.cos(a1) * 0.68)
+            mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2)
+            ln = math.dist(p0, p1)
+            k.box('paint', mid, (0.5, 0.04, ln + 0.02), (-(a0 + a1) / 2 + math.pi / 2, 0, 0))
+        k.box('paint', (sx * 1.2, 1.08, 2.25), (0.5, 0.04, 2.1))
+        k.box('rust', (sx * 1.25, 0.62, -1.35), (0.4, 0.04, 1.2))            # running board
+    # cab: body, a rounded roof, the back wall; the hood is a half round over the engine
+    k.box(paint, (0, 1.55, -2.0), (2.2, 1.2, 1.6))
+    k.box(paint, (0, 2.45, -2.0), (2.1, 0.6, 1.5))
+    k.cyl(paint, (-1.05, 2.75, -2.0), (1.05, 2.75, -2.0), 0.18, seg=12)
+    k.box(paint, (0, 2.85, -2.0), (2.1, 0.12, 1.2))
+    for t in range(8):
+        a0, a1 = math.pi * t / 8, math.pi * (t + 1) / 8
+        x0, y0 = math.cos(a0) * 0.85, 1.5 + math.sin(a0) * 0.42
+        x1, y1 = math.cos(a1) * 0.85, 1.5 + math.sin(a1) * 0.42
+        k.quad(paint, [(x0, y0, -2.8), (x1, y1, -2.8), (x1, y1, -4.05), (x0, y0, -4.05)])
+    k.box(paint, (0, 1.2, -3.42), (1.7, 0.6, 1.25))
+    # grille: a frame and slats, two round headlamps (one smashed), a heavy bumper with tow hooks
+    k.box('metal', (0, 1.45, -4.08), (1.1, 0.75, 0.06))
+    for t in range(9):
+        k.box('rust', (-0.45 + t * 0.112, 1.45, -4.12), (0.035, 0.66, 0.05))
+    for sx in (-0.72, 0.72):
+        k.cyl('metal', (sx, 1.65, -4.0), (sx, 1.65, -4.18), 0.13, 0.15, seg=14)
+        k.cyl('dark' if sx < 0 else 'metal', (sx, 1.65, -4.18), (sx, 1.65, -4.19), 0.12, seg=14)
+    k.box('rust', (0, 0.95, -4.25), (2.3, 0.28, 0.18))
+    for sx in (-0.7, 0.7):
+        k.cyl('rust', (sx, 0.95, -4.35), (sx, 0.95, -4.5), 0.05, seg=6)
+    k.box('dark', (0, 2.45, -2.77), (1.9, 0.5, 0.02), (0.12, 0, 0))            # broken windscreen
+    k.box('dark', (1.11, 2.4, -2.0), (0.02, 0.45, 0.95))
+    k.box(paint, (-1.25, 1.85, -1.75), (0.06, 1.0, 0.9), (0, 0.9, 0))          # the driver's door hanging open
+    # fuel tank and a spare wheel behind the cab
+    k.cyl('paint', (1.15, 0.85, -0.9), (1.15, 0.85, 0.1), 0.26, seg=14)
+    k.cyl('rubber', (0, 1.75, -1.0), (0, 1.75, -1.3), 0.48, seg=20)
     # cargo bed and a torn canvas cover on hoops
     k.box(paint, (0, 1.15, 1.3), (2.4, 0.15, 4.6))
     for sx in (-1, 1):
@@ -387,6 +443,96 @@ def cabin_dressing(r):
     return k
 
 
+def cabin_shell(r):
+    """The cabin's outside as a log cabin (overhaul), in cabin space like cabin_dressing: y = 0 is the ground beside
+    it, the floor is at 0.4, the outer wall faces at x = +-4.66 and z = +-6.16 (js/world/Layout.js CABIN, WINDOWS,
+    DOOR). Round logs half sunk into the wall, interleaved so they cross at the corners; gaps framed in boards at the
+    windows and the door (the planks you nail sit in those gaps); log gables; a stone foundation into the ground."""
+    k = Kit('cabin')
+    XO, ZO, R, EAVE, RIDGE = 4.66, 6.16, 0.14, 3.4, 5.3
+    STEP = 0.25
+    # openings: (wall, a0, a1, y0, y1) with a = x on the north/south walls, z on east/west
+    gaps = [('n', -0.88, 0.88, 1.28, 2.72), ('e', -2.68, -0.92, 1.28, 2.72), ('w', 1.22, 2.98, 1.28, 2.72), ('s', 1.93, 3.17, 0.3, 2.55)]
+
+    def runs(wall, y, a0, a1):
+        cut = [(g[1], g[2]) for g in gaps if g[0] == wall and g[3] - R * 0.6 < y < g[4] + R * 0.6]
+        out, a = [], a0
+        for c0, c1 in sorted(cut):
+            if c0 > a:
+                out.append((a, c0))
+            a = max(a, c1)
+        if a < a1:
+            out.append((a, a1))
+        return out
+
+    def log(wall, y, a0, a1):
+        jit = r.uniform(-0.012, 0.012)
+        rr = R * r.uniform(0.92, 1.06)
+        if wall in 'ns':
+            z = (ZO if wall == 's' else -ZO) + 0.02 * (1 if wall == 's' else -1)
+            k.cyl('logs', (a0, y + jit, z), (a1, y + jit, z), rr, seg=10)
+        else:
+            x = (XO if wall == 'e' else -XO) + 0.02 * (1 if wall == 'e' else -1)
+            k.cyl('logs', (x, y + jit, a0), (x, y + jit, a1), rr, seg=10)
+
+    y = 0.42
+    i = 0
+    while y < EAVE + 0.01:
+        for wall in 'nsew':
+            yy = y + (STEP / 2 if wall in 'ns' else 0)
+            if yy > EAVE + 0.05:
+                continue
+            ext = 0.32 + r.uniform(-0.04, 0.06)               # the ends stick out past the corner
+            span = (-XO - ext, XO + ext) if wall in 'ns' else (-ZO - ext, ZO + ext)
+            for a0, a1 in runs(wall, yy, *span):
+                if a1 - a0 > 0.15:
+                    log(wall, yy, a0, a1)
+        y += STEP
+        i += 1
+    # gables (the roof ridge runs along z, so the north and south walls rise to a point)
+    yy = EAVE + STEP / 2
+    while yy < RIDGE - 0.3:
+        half = XO * (1 - (yy - EAVE) / (RIDGE - EAVE)) - 0.1
+        for wall in 'ns':
+            if half > 0.2:
+                log(wall, yy, -half, half)
+        yy += STEP
+    # boards framing each gap
+    for wall, a0, a1, y0, y1 in gaps:
+        for a in (a0 - 0.06, a1 + 0.06):
+            if wall in 'ns':
+                z = (ZO + 0.1) * (1 if wall == 's' else -1)
+                k.box('planks', (a, (y0 + y1) / 2, z), (0.14, y1 - y0 + 0.3, 0.08))
+            else:
+                x = (XO + 0.1) * (1 if wall == 'e' else -1)
+                k.box('planks', (x, (y0 + y1) / 2, a), (0.08, y1 - y0 + 0.3, 0.14))
+        for yb in ((y0 - 0.08) if wall != 's' else None, y1 + 0.08):
+            if yb is None:
+                continue
+            if wall in 'ns':
+                k.box('planks', ((a0 + a1) / 2, yb, (ZO + 0.1) * (1 if wall == 's' else -1)), (a1 - a0 + 0.4, 0.14, 0.09))
+            else:
+                k.box('planks', ((XO + 0.1) * (1 if wall == 'e' else -1), yb, (a0 + a1) / 2), (0.09, 0.14, a1 - a0 + 0.4))
+    # stone foundation: two courses of rough stones from below the ground up to the bottom log
+    for wall in 'nsew':
+        L = XO if wall in 'ns' else ZO
+        for course, (yc, h) in enumerate(((-0.12, 0.42), (0.2, 0.3))):
+            a = -L - 0.15 + (0.2 if course else 0)
+            while a < L + 0.15:
+                w = r.uniform(0.32, 0.62)
+                c = min(a + w / 2, L + 0.1)
+                off = 0.06 + r.uniform(-0.02, 0.03)
+                size = (w * 1.05, h * r.uniform(0.85, 1.1), 0.34)
+                if wall in 'ns':
+                    pos = (c, yc, (ZO + off - 0.05) * (1 if wall == 's' else -1))
+                    k.stone('stone', pos, size, r.uniform(-0.1, 0.1), r.uniform(0, 50))
+                else:
+                    pos = ((XO + off - 0.05) * (1 if wall == 'e' else -1), yc, c)
+                    k.stone('stone', pos, (size[2], size[1], size[0]), r.uniform(-0.1, 0.1), r.uniform(0, 50))
+                a += w * 0.92
+    return k
+
+
 def build(P):
     C.reset_scene()
     r = C.rng(P.get('seed', 5))
@@ -402,6 +548,7 @@ def build(P):
     breach(r).build(out)
     camp(r).build(out)
     cabin_dressing(r).build(out)
+    cabin_shell(r).build(out)
     C.export_glb(out, 'places')
     tris = sum(len(o.data.polygons) for o in out) * 2
     return [f'{len(out)} meshes, about {tris} triangles']
