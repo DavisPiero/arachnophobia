@@ -69,7 +69,7 @@ def shotgun():
     for i in range(11):
         t = i / 10
         z = 0.055 + t * 0.30
-        cy = -0.012 - t * 0.075 - t * t * 0.02
+        cy = -0.022 - t * 0.15 - t * t * 0.04            # drops away steeply below the eye (aiming looks over it)
         rx = 0.015 + 0.006 * math.sin(t * math.pi * 0.5) + 0.004 * t
         ry = 0.02 + 0.045 * t ** 1.3
         rings.append((z, 0, cy, rx, ry))

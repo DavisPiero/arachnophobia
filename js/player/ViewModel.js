@@ -236,13 +236,15 @@ export class ViewModel {
   useShotgunModel(models) {
     const M = this.sgMats;
     const mats = {
-      blued: new THREE.MeshStandardMaterial({ color: 0x23262b, metalness: 0.85, roughness: 0.3 }),
-      wood: new THREE.MeshStandardMaterial({ color: 0x2e1a0c, roughness: 0.42 }),
+      blued: new THREE.MeshStandardMaterial({ color: 0x1b1d21, metalness: 0.75, roughness: 0.38 }),
+      wood: new THREE.MeshStandardMaterial({ color: 0x2e1a0c, roughness: 0.62 }),
       rubber: new THREE.MeshStandardMaterial({ color: 0x151413, roughness: 0.9 }),
       brass: M.brass.clone(), red: new THREE.MeshStandardMaterial({ color: 0x8a1c12, roughness: 0.7 }),
       cap: new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.55 }),
       label: new THREE.MeshStandardMaterial({ color: 0xc9b24a, roughness: 0.6 }),
     };
+    // lift the dull colours like the other models; not the steel and brass (lifted, they shone like copper)
+    mats.blued.userData.lifted = mats.brass.userData.lifted = true;
     for (const m of Object.values(mats)) if (!m.userData.lifted) { m.color.multiplyScalar(Config.render.viewAlbedo); m.userData.lifted = true; }
     const put = (holder, prefix) => {
       const meshes = [];
