@@ -223,9 +223,9 @@ export const Config = {
   },
   // Daylight (DayCycle drives Lighting.setDaylight from 0 = night to 1 = noon). Overcast and misty: the basin's fog.
   day: {
-    sun: 1.6,                // directional light at full day (the moon light becomes the sun)
+    sun: 2.6,                // directional light at full day under a clear sky (cloud cover takes up to 62% off)
     hemi: 1.5,
-    fogDensity: 0.028,
+    fogDensity: 0.011,       // the distance haze by day (visual pass: thinner, so the crater shows; the ground fog does the rest)
     fogColor: [0.24, 0.26, 0.27],   // linear RGB: pale grey mist
     exposure: 0.85,          // x the night exposure at full day
   },

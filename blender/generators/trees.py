@@ -130,23 +130,23 @@ def sprig_scene(r):
         for side in (-1, 1):
             sd = Vector((0.55, side * 0.85, 0)).normalized()
             twig_with_needles(M, base + d * (0.88 * t), sd, 0.28 * (1 - t * 0.6), 0.07, 0.0009, 0.009, 0.75)
-    o = M.object('sprig_pine'); objs.append((o, (0.045, 0.07, 0.035), (0.06, 0.04, 0.025)))
+    o = M.object('sprig_pine'); objs.append((o, (0.055, 0.085, 0.04), (0.06, 0.04, 0.025)))
     # 1 spruce/fir: short dense flat needles, many side twigs
     M = MeshData()
     base = cells[1] + Vector((-0.45, 0, 0))
-    twig_with_needles(M, base, d, 0.9, 0.024, 0.0011, 0.005, 1.1)
+    twig_with_needles(M, base, d, 0.9, 0.04, 0.001, 0.0035, 1.0)
     for i in range(9):
         t = 0.08 + i * 0.1
         for side in (-1, 1):
             sd = Vector((0.6, side * 0.8, 0)).normalized()
             L = 0.36 * (1 - t * 0.75) * r.uniform(0.85, 1.1)
-            twig_with_needles(M, base + d * (0.9 * t), sd, L, 0.022, 0.0009, 0.007, 1.0)
+            twig_with_needles(M, base + d * (0.9 * t), sd, L, 0.038, 0.001, 0.0035, 1.0)
             for j in range(1):
                 tt = 0.5
                 p2 = base + d * (0.9 * t) + sd * (L * tt)
                 sd2 = (sd + d * 0.6 + Vector((0, side * 0.3, 0))).normalized()
-                twig_with_needles(M, p2, sd2, L * 0.35, 0.018, 0.001, 0.006, 1.1)
-    o = M.object('sprig_spruce'); objs.append((o, (0.03, 0.055, 0.035), (0.05, 0.035, 0.022)))
+                twig_with_needles(M, p2, sd2, L * 0.45, 0.034, 0.001, 0.004, 1.0)
+    o = M.object('sprig_spruce'); objs.append((o, (0.04, 0.072, 0.045), (0.05, 0.035, 0.022)))
     # 2 fern frond: a rachis with paired leaflets, each with lobes
     M = MeshData()
     base = cells[2] + Vector((-0.45, 0, 0))

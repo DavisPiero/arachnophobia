@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { CABIN, CRATER, PLACES, LANDMARKS, smooth } from './Layout.js';
 import { groundHeight, creekCenter, slopeAt, pathDistance } from './Terrain.js';
 import { tex } from './TexLoader.js';
-import * as T from './Textures.js';
+import { SKY_UNIFORMS } from './Sky.js';
 
 export const SPECIES = ['pine_0', 'pine_1', 'spruce_0', 'spruce_1', 'fir_0', 'fir_1'];
 const FOLIAGE_U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(0, 0, 0) } };
@@ -127,7 +127,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     // pines in the warm south and west, spruce and fir in the damp north and up high
     const north = smooth(-5, -60, z), k = vnoise(x * 0.04, z * 0.04) + north * 0.5 - (x < -10 ? 0.15 : 0);
     const v = hash2(Math.floor(x * 3), Math.floor(z * 3)) < 0.5 ? 0 : 1;
-    return k < 0.45 ? 0 + v : k < 0.8 ? 2 + v : 4 + v;
+    return k < 0.38 ? 0 + v : k < 0.75 ? 2 + v : 4 + v;
   };
 
   // all trees: { x, y, z, s, ry, v } ; v = species index
@@ -167,6 +167,13 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     add(x, z, 0.72 + R() * 0.5, pick(x, z));
     placed++;
   }
+  // saplings: young spruce and fir under the big trees (you brush through them)
+  for (let k = 0, t = 0, n = Math.round(target * 0.12); k < n && t < n * 30; t++) {
+    const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * (CRATER.radius - 12);
+    const x = CRATER.x + Math.cos(a) * rr, z = CRATER.z + Math.sin(a) * rr;
+    if (Math.hypot(x, z) < 9 || density(x, z) === 0 || tooClose(x, z, 1.2)) continue;
+    add(x, z, 0.14 + R() * 0.22, 2 + Math.floor(R() * 4), false); occupy(x, z, 0.7); k++;
+  }
   // on the cliff tops: a dark ragged skyline (always far, so always cards)
   const rim = [];
   for (let k = 0, n = Math.round(1400 * Math.max(0.5, quality.treeDensity)); k < n; k++) {
@@ -180,7 +187,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   barkMat.normalScale.set(1.4, 1.4);
   const fol = tex('foliage', 'c'); fol.wrapS = fol.wrapT = THREE.ClampToEdgeWrapping;
   const leafMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75, vertexColors: true,
-    color: new THREE.Color(0.95, 1.0, 0.95), envMap: env, envMapIntensity: 0.25 }), { translucent: 0.6 });
+    color: new THREE.Color(1.15, 1.25, 1.15), envMap: env, envMapIntensity: 0.35 }), { translucent: 0.7 });
   const leafDepth = depthMat(fol);
   const trunkWind = foliage(barkMat.clone(), { wind: 0.0003 });
   const cardTex = tex('treecards', 'c'); cardTex.wrapS = cardTex.wrapT = THREE.ClampToEdgeWrapping;
@@ -380,6 +387,9 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   function update(dt, time, camera) {
     FOLIAGE_U.uTime.value = time;
     FOLIAGE_U.uWind.value = 1 + 0.4 * Math.sin(time * 0.11);
+    const day = SKY_UNIFORMS.uDay.value;
+    FOLIAGE_U.uSunDir.value.copy(day > 0.05 ? SKY_UNIFORMS.uSunDir.value : SKY_UNIFORMS.uMoonDir.value);
+    FOLIAGE_U.uSunCol.value.copy(SKY_UNIFORMS.uSunCol.value).multiplyScalar(day * (1 - 0.6 * SKY_UNIFORMS.uCloud.value));
     timer -= dt;
     const p = camera.getWorldPosition(_p.clone());
     if (timer <= 0 || p.distanceToSquared(last) > 9) {
