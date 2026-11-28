@@ -16,6 +16,7 @@ const LANE_CLEAR = 1.6;     // trunks/rocks/logs stay this far from a route poly
 
 // ------------------------------------------------------------------ shared helpers
 import { creekCenter, creekCarve, groundHeight, buildTerrain } from './Terrain.js';
+import { buildVegetation } from './Vegetation.js';
 export { creekCenter, groundHeight };
 
 const routeSegs = [];
@@ -269,195 +270,42 @@ export function buildForest(scene, quality, lighting) {
   const terrain = buildTerrain(quality, env);
   group.add(terrain.mesh);
 
-  // ---------------------------------------------------------------- tree placement
-  const cell = 2, grid = new Map();
-  const key = (x, z) => `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
-  const tooClose = (x, z, r) => {
-    const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
-    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-      const l = grid.get(`${cx + i},${cz + j}`);
-      if (l) for (const q of l) if (Math.hypot(q[0] - x, q[1] - z) < Math.max(r, q[2])) return true;
-    }
-    return false;
-  };
-  const occupy = (x, z, r) => { const k = key(x, z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push([x, z, r]); };
-
-  const inClearing = (x, z) => x > 4.5 && x < 30.5 && Math.abs(z) < 19 + 4 * Math.sin(x * 0.21 + 1);
-  const forestDensity = (x, z) => {
-    if (Math.abs(x) < 6.5 && z > -8.6 && z < 9.5) return 0;                 // cabin yard
-    if (inClearing(x, z)) return 0;
-    if (x > 29 && x < 35.5 && Math.abs(z) < 30) return 0;                    // dead tree line itself
-    if (Math.abs(x - creekCenter(z)) < 2.6) return 0;
-    if (Math.hypot(x - shedPos.x, z - shedPos.z) < 4.2) return 0;
-    if (nearLogs(x, z) < 1.6) return 0;
-    if (z < -8.6 && x > -25 && x < 25) return 1.0;                           // north: dense
-    if (x < -6.5) return 0.42;                                                // west slope: thinner
-    if (x > 35) return 0.85;
-    return 0.8;
-  };
-
-  const variants = {
-    pine: { list: [], geo: coniferGeometry({ seed: 3, H: 17, rBase: 0.24, rTop: 0.03, crown: 0.42, step: 0.62, perWhorl: 5, maxLen: 3.0, width: 1.25, droop: 0.35, lift: 0.08, shape: 0.9, stubs: 10 }) },
-    spruce: { list: [], geo: coniferGeometry({ seed: 7, H: 14, rBase: 0.22, rTop: 0.03, crown: 0.07, step: 0.5, perWhorl: 6, maxLen: 2.6, width: 1.15, droop: 0.65, lift: 0.0, shape: 1.0, stubs: 3 }) },
-    fir: { list: [], geo: coniferGeometry({ seed: 11, H: 12, rBase: 0.19, rTop: 0.03, crown: 0.22, step: 0.55, perWhorl: 5, maxLen: 2.2, width: 1.1, droop: 0.5, lift: 0.04, shape: 0.95, stubs: 6 }) },
-  };
-  const farList = [], deadList = [], snagList = [];
-  const NEAR = high ? 40 : 30;
-  const target = quality.treeCount;
-  let placed = 0, tries = 0;
-  const mat4 = (x, z, s, ry, tilt = 0.03, sink = 0.15) => {
-    const y = terrainHeight(x, z) + creekCarve(x, z) - sink * s;
-    return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler((R() - 0.5) * tilt, ry, (R() - 0.5) * tilt)), new THREE.Vector3(s, s, s));
-  };
-
-  // dead tree line in the east, plus a few strays
-  for (let z = -30; z <= 30; z += 2.4 + R() * 2.2) {
-    const x = LANDMARKS.deadTreeLineX + (R() - 0.5) * 3.5;
-    if (distToRoutes(x, z) < LANE_CLEAR + 0.4) continue;
-    (R() < 0.3 ? snagList : deadList).push(mat4(x, z, 0.8 + R() * 0.5, R() * 6, 0.12, 0.1));
-    occupy(x, z, 1.5); placed++;
-  }
-  for (const [x, z] of [[14, -14], [21, 11], [9, 15], [-10, -4.5], [-23, 8], [-8, 13], [26, -19]]) {
-    if (distToRoutes(x, z) < LANE_CLEAR) continue;
-    (R() < 0.5 ? snagList : deadList).push(mat4(x, z, 0.7 + R() * 0.4, R() * 6, 0.15, 0.1));
-    occupy(x, z, 1.5); placed++;
-  }
-  // young firs close in the north (eye-level foliage seen from the north window) and at forest edges
-  const youngList = [];
-  for (let k = 0; k < (high ? 70 : 40) && tries < 20000; tries++) {
-    const x = (R() - 0.5) * 40, z = -7.5 - R() * 20;
-    const d = forestDensity(x, z);
-    if (z > -8.2 || d === 0 || distToRoutes(x, z) < LANE_CLEAR + 0.7 || tooClose(x, z, 1.4)) continue;
-    youngList.push(mat4(x, z, 0.18 + R() * 0.25, R() * 6, 0.06, 0.0));
-    occupy(x, z, 0.8); k++; placed++;
-  }
-  tries = 0;
-  while (placed < target && tries < target * 60) {
-    tries++;
-    const a = R() * Math.PI * 2, r = 7 + Math.pow(R(), 0.75) * 68;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const d = forestDensity(x, z);
-    if (d === 0 || R() > d) continue;
-    const lane = distToRoutes(x, z);
-    if (lane < LANE_CLEAR + (r < NEAR ? 0.6 : 0)) continue;
-    const minD = r < 20 ? 2.0 : 2.6;
-    if (tooClose(x, z, minD)) continue;
-    occupy(x, z, minD);
-    placed++;
-    const s = 0.75 + R() * 0.55;
-    const m = mat4(x, z, s, R() * 6);
-    if (r > NEAR) { farList.push(m); continue; }
-    const pick = R();
-    const north = z < -8;
-    if (north) (pick < 0.5 ? variants.spruce : pick < 0.8 ? variants.fir : variants.pine).list.push(m);
-    else (pick < 0.45 ? variants.pine : pick < 0.75 ? variants.fir : variants.spruce).list.push(m);
-  }
-  // young firs use the spruce geometry, scaled down
-  for (const m of youngList) variants.spruce.list.push(m);
-
-  // ---------------------------------------------------------------- tree meshes
+  // ---------------------------------------------------------------- trees, grass, ferns (js/world/Vegetation.js)
+  // the old code-made trees stay as stand-ins until (or unless) the Blender ones load
   const barkT = T.bark(false), deadT = T.bark(true), needles = T.needleBranch();
-  const barkMat = new THREE.MeshStandardMaterial({ map: barkT.map, normalMap: barkT.normalMap, roughnessMap: barkT.roughnessMap, roughness: 1, envMap: env, envMapIntensity: 0.3 });
-  const deadMat = new THREE.MeshStandardMaterial({ map: deadT.map, normalMap: deadT.normalMap, roughnessMap: deadT.roughnessMap, roughness: 1, envMap: env, envMapIntensity: 0.3 });
+  const deadMat = new THREE.MeshStandardMaterial({ map: deadT.map, normalMap: deadT.normalMap, roughness: 1, envMap: env, envMapIntensity: 0.3 });
   const needleMat = windPatch(new THREE.MeshStandardMaterial({ map: needles, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.7,
     color: new THREE.Color(0.75, 0.85, 0.8), envMap: env, envMapIntensity: 0.25 }), 0.0003, U);
   const needleDepth = new THREE.MeshDepthMaterial({ map: needles, alphaTest: 0.42, depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-  const trunkWind = windPatch(barkMat.clone(), 0.0003, U);
-  const mkInst = (geo, mat, list, name, cast, depthMat) => {
+  const stumpGeo = new THREE.CylinderGeometry(0.33, 0.55, 1.0, 10, 1, false).translate(0, 0.2, 0);
+  const vegetation = buildVegetation({
+    quality, env, terrain, obstacles,
+    avoid: (x, z, pad = 0) => distToRoutes(x, z) < LANE_CLEAR + pad + (Math.hypot(x, z) < 40 ? 0.6 : 0) || nearLogs(x, z) < 1.6,
+    fallback: {
+      conifer: {
+        pine: coniferGeometry({ seed: 3, H: 17, rBase: 0.24, rTop: 0.03, crown: 0.42, step: 0.62, perWhorl: 5, maxLen: 3.0, width: 1.25, droop: 0.35, lift: 0.08, shape: 0.9, stubs: 10 }),
+        spruce: coniferGeometry({ seed: 7, H: 14, rBase: 0.22, rTop: 0.03, crown: 0.07, step: 0.5, perWhorl: 6, maxLen: 2.6, width: 1.15, droop: 0.65, lift: 0.0, shape: 1.0, stubs: 3 }),
+        fir: coniferGeometry({ seed: 11, H: 12, rBase: 0.19, rTop: 0.03, crown: 0.22, step: 0.55, perWhorl: 5, maxLen: 2.2, width: 1.1, droop: 0.5, lift: 0.04, shape: 0.95, stubs: 6 }),
+      },
+      needleMat, needleDepth,
+      dead: deadTreeGeometry(21, 12, false), snag: deadTreeGeometry(33, 10, true), stump: stumpGeo,
+    },
+  });
+  group.add(vegetation.group);
+  obstacles.circle(shedPos.x, shedPos.z, 1.9);
+  for (const l of logSegs) obstacles.capsule(...l, 0.4);
+  const cast = true;
+  const mkInst = (geo, mat, list, name, castS) => {
     if (!list.length) return null;
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     for (let i = 0; i < list.length; i++) im.setMatrixAt(i, list[i]);
     im.instanceMatrix.needsUpdate = true;
     im.computeBoundingSphere();
-    im.name = name;
-    im.castShadow = cast;
-    im.receiveShadow = !!quality.moonShadows && mat !== needleMat;
-    if (depthMat) im.customDepthMaterial = depthMat;
+    im.name = name; im.castShadow = castS; im.receiveShadow = true;
     skipPointShadow(im);
     group.add(im);
     return im;
   };
-  const cast = !!quality.moonShadows;
-  for (const [name, v] of Object.entries(variants)) {
-    mkInst(v.geo.trunk, trunkWind, v.list, 'trunk-' + name, cast);
-    mkInst(v.geo.foliage, needleMat, v.list, 'foliage-' + name, cast, needleDepth);
-  }
-  // dead trees
-  // what stops you outside (the young firs are small enough to brush through)
-  for (const v of Object.values(variants)) trunks(v.list.filter((m) => !youngList.includes(m)), 0.32);
-  trunks(farList, 0.32); trunks(deadList, 0.3); trunks(snagList, 0.3);
-  obstacles.circle(shedPos.x, shedPos.z, 1.9);
-  for (const l of logSegs) obstacles.capsule(...l, 0.4);
-  mkInst(deadTreeGeometry(21, 12, false), deadMat, deadList, 'dead', cast);
-  mkInst(deadTreeGeometry(33, 10, true), deadMat, snagList, 'snag', cast);
-  // distant impostors: two crossed cards each
-  {
-    const mat = new THREE.MeshStandardMaterial({ map: T.pineSilhouette(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, color: 0x9aa59a });
-    mkInst(crossedCards(7, 17, 2), mat, farList, 'farTrees', false);
-  }
-
-  // ---------------------------------------------------------------- grass (east clearing + yard + west slope)
-  {
-    const geo = crossedCards(0.8, 1.0, 3);
-    const mat = windPatch(new THREE.MeshStandardMaterial({ map: T.grassBlades(), alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.6,
-      color: new THREE.Color(0.62, 0.66, 0.5), envMap: env, envMapIntensity: 0.15 }), 0.09, U);
-    const list = [];
-    const n = quality.grassCount;
-    let t = 0;
-    while (list.length < n && t < n * 20) {
-      t++;
-      let x, z;
-      const pick = R();
-      if (pick < 0.72) { x = 3.4 + R() * 30; z = (R() - 0.5) * 48; if (!inClearing(x, z) && x < 30) continue; }
-      else if (pick < 0.88) { const a = R() * Math.PI * 2, r = 3.8 + R() * 7; x = Math.cos(a) * r; z = Math.sin(a) * r * 1.2; if (x < -2) continue; }
-      else { x = -9 - R() * 17; z = (R() - 0.5) * 36; }
-      if (Math.abs(x) < CABIN.halfX + 0.4 && Math.abs(z) < CABIN.halfZ + 0.4) continue;
-      if (Math.abs(x - creekCenter(z)) < 1.7) continue;
-      if (nearLogs(x, z) < 0.4) continue;
-      const s = (0.7 + R() * 0.6) * (inClearing(x, z) ? 1.15 : x < -6 ? 0.6 : 0.55);
-      const y = terrainHeight(x, z) + creekCarve(x, z) - 0.05;
-      list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((R() - 0.5) * 0.25, R() * 6, (R() - 0.5) * 0.25)), new THREE.Vector3(s, s * (0.8 + R() * 0.5), s)));
-    }
-    const im = mkInst(geo, mat, list, 'grass', false);
-    if (im) im.receiveShadow = !!quality.moonShadows;
-  }
-
-  // ---------------------------------------------------------------- ferns (north forest floor, edges)
-  {
-    const parts = [];
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * Math.PI * 2 + k * 0.3, len = 0.7 + (k % 3) * 0.15;
-      const g = new THREE.PlaneGeometry(1, 0.32, 3, 1);
-      const p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const u = p.getX(i) + 0.5, w = p.getY(i);
-        p.setXYZ(i, u * len, 0.35 * Math.sin(u * 2.2) * len - u * u * 0.25, w);
-      }
-      g.rotateY(a);
-      parts.push(g);
-    }
-    const geo = mergeSimple(parts);
-    setNormals(geo, (x, y, z, v) => v.set(x * 0.3, 1, z * 0.3));
-    const mat = windPatch(new THREE.MeshStandardMaterial({ map: T.fernFrond(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6, color: new THREE.Color(0.7, 0.78, 0.66) }), 0.08, U);
-    const list = [];
-    const n = Math.round(quality.treeCount * (high ? 0.8 : 0.6));
-    let t = 0;
-    while (list.length < n && t < n * 30) {
-      t++;
-      const a = R() * Math.PI * 2, r = 5.5 + Math.pow(R(), 0.8) * 32;
-      const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (inClearing(x, z) && R() < 0.9) continue;
-      if (Math.abs(x) < CABIN.halfX + 0.5 && Math.abs(z) < CABIN.halfZ + 0.5) continue;
-      if (Math.abs(x - creekCenter(z)) < 1.4) continue;
-      const north = z < -7;
-      if (!north && R() < 0.55) continue;
-      const s = 0.6 + R() * 0.8;
-      const y = terrainHeight(x, z) + creekCarve(x, z) - 0.03;
-      list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, R() * 6, 0)), new THREE.Vector3(s, s, s)));
-    }
-    mkInst(geo, mat, list, 'ferns', false);
-  }
 
   // ---------------------------------------------------------------- rocks
   // Built-in rocks first (always works); useRocks() swaps in the Blender rock family when it has loaded.
@@ -627,7 +475,7 @@ export function buildForest(scene, quality, lighting) {
     return true;
   }
 
-  return { group, update, rain: rain.mesh, useRocks, obstacles, terrain };
+  return { group, update, rain: rain.mesh, useRocks, obstacles, terrain, vegetation };
 }
 
 // Close-up sharpness for the baked rocks: a small tiling grain (normal + brightness) on top of the atlas.

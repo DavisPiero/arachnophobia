@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+import { startServer } from '/Users/peers1/Projects/Arlo/ARACHNOPHOBIA/tools/serve.mjs';
+const port = 8199; const server = await startServer(port);
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage();
+p.on('pageerror', (e) => console.log('ERR', e.stack.split('\n').slice(0, 4).join(' | ')));
+p.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text().slice(0, 300)); });
+await p.goto(`http://localhost:${port}/${process.argv[2] || 'index.html?mute=1&autostart=1'}`);
+await p.waitForTimeout(Number(process.argv[3] || 6000));
+await b.close(); server.close(); process.exit(0);

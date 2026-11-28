@@ -20,6 +20,8 @@ export function initTexLoader(renderer, quality) {
 
 function fileFor(key, kind, big) {
   if (key === 'fence' && kind === 'c') return `${BASE}fence_c_1k.png`;
+  if (key === 'foliage') return `${BASE}foliage_${kind}_${big && kind === 'c' ? '2k' : '1k'}.png`;
+  if (key === 'treecards') return `${BASE}treecards_c_1k.png`;
   return `${BASE}${key}_${kind}_${big && kind === 'c' && BIG.has(key) ? '2k' : '1k'}.jpg`;
 }
 

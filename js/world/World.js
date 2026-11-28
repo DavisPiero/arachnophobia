@@ -7,14 +7,14 @@
 //     update(dt, time),
 //   }
 import { initTextures } from './Textures.js';
-import { initTexLoader } from './TexLoader.js';
+import { initTexLoader, retier } from './TexLoader.js';
 import { installFog } from './Fog.js';
 import { buildLighting } from './Lighting.js';
 import { buildCabin } from './Cabin.js';
 import { buildForest } from './Forest.js';
 import { loadModel, loadParams } from '../core/Assets.js';
 
-export function buildWorld(scene, renderer, quality, events) {
+export function buildWorld(scene, renderer, quality, events, camera) {
   installFog();
   initTextures(renderer, quality);
   initTexLoader(renderer, quality);
@@ -32,20 +32,32 @@ export function buildWorld(scene, renderer, quality, events) {
 
   const forestUpdate = (dt, time) => forest.update(dt, time, lighting.flashLevel);
   function update(dt, time) {
-    lighting.update(dt, time);
+    lighting.update(dt, time, camera);
     forestUpdate(dt, time);
+    if (camera) forest.vegetation.update(dt, time, camera);
+  }
+
+  /** Graphics level changed while playing (Quality.setQualityTier). */
+  function applyQuality(q) {
+    forest.terrain.applyQuality(q);
+    forest.vegetation.applyQuality(q);
+    lighting.applyQuality?.(q);
+    forest.applyQuality?.(q);
+    retier(q);
   }
 
   // Swap built-in models for Blender ones where a .glb exists. Safe to skip: everything already works without it.
   const used = [];
   async function loadAssets() {
-    const [rocks, rockParams] = await Promise.all([loadModel('rocks'), loadParams('rocks')]);
+    const [rocks, rockParams, trees, cards] = await Promise.all([loadModel('rocks'), loadParams('rocks'), loadModel('trees'),
+      fetch('./assets/textures/treecards.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
     if (forest.useRocks(rocks, rockParams)) used.push('rocks');
+    if (forest.vegetation.useModels(trees, cards)) used.push('trees');
     return used;
   }
 
   return {
-    loadAssets, assetsUsed: used,
+    loadAssets, assetsUsed: used, applyQuality,
     cabin: {
       group: cabin.group,
       colliders: cabin.colliders,
