@@ -19,9 +19,10 @@ from lib import common as C
 class Kit:
     """Collects boxes, cylinders and quads per material for one place."""
 
-    def __init__(self, name):
+    def __init__(self, name, bevel=0.012):
         self.name = name
         self.parts = {}
+        self.bevel = bevel
 
     def bm(self, mat):
         if mat not in self.parts:
@@ -69,7 +70,7 @@ class Kit:
             if mat not in ('fence', 'web', 'dark', 'canvas'):
                 sharp = [e for e in b.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > 1.2]
                 if sharp:
-                    bmesh.ops.bevel(b, geom=sharp, offset=0.012, segments=1, affect='EDGES', clamp_overlap=True)
+                    bmesh.ops.bevel(b, geom=sharp, offset=self.bevel, segments=1 if self.bevel > 0.005 else 2, affect='EDGES', clamp_overlap=True)
             b.to_mesh(me)
             b.free()
             ob = bpy.data.objects.new(me.name, me)
