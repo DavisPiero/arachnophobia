@@ -117,7 +117,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     if (dc > CRATER.radius - 12) return 0;                                  // the scree and the cliffs
     if (slopeAt(x, z) > 0.3) return 0;
     const p = pathDistance(x, z);
-    if (p.d < (p.w > 3 ? 2.2 : 1.6)) return 0;
+    if (p.d * p.w < (p.w > 3 ? 4.5 : 2.8)) return 0;              // paths and the road stay open
     const s = terrain.splatAt(x, z);
     if (s.A[1] > 0.5) return 0.04;                                          // glades and meadows
     const patch = vnoise(x * 0.025 + 3, z * 0.025 - 1);

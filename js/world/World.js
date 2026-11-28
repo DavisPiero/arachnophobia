@@ -43,6 +43,7 @@ export function buildWorld(scene, renderer, quality, events, camera) {
       });
       lighting.setWeather({ cloud: W.state.cloud, rain: W.state.rain });
       forest.terrain.update(time, W.state.wet, W.state.rain);
+      forest.places.update(time, lighting.daylight);
       world.wet = W.state.wet;
     }
   }
@@ -65,6 +66,8 @@ export function buildWorld(scene, renderer, quality, events, camera) {
       fetch('./assets/textures/treecards.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
     if (forest.useRocks(rocks, rockParams)) used.push('rocks');
     if (forest.vegetation.useModels(trees, cards)) used.push('trees');
+    const places = await loadModel('places');
+    if (forest.places.useModels(places)) { used.push('places'); forest.oldShed.visible = false; }
     return used;
   }
 

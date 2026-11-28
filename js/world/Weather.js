@@ -280,7 +280,7 @@ export function buildWeather({ quality, trees, roofs = [] }) {
   const state = { rain: 1, cloud: 0.9, wet: 0.6, kind: 'rain' };
   let target = { rain: 1, cloud: 0.95 };
   const KINDS = { clear: { rain: 0, cloud: 0.22 }, overcast: { rain: 0, cloud: 0.8 }, drizzle: { rain: 0.35, cloud: 0.9 }, rain: { rain: 1, cloud: 0.97 } };
-  let lastDay = -1;
+  let lastDay = -1, first = true;
   /** ctx: { daylight 0..1, dayNumber, night (bool) } */
   function pick(ctx) {
     if (ctx.night || ctx.daylight < 0.05) { state.kind = 'rain'; return KINDS.rain; }
@@ -298,7 +298,9 @@ export function buildWeather({ quality, trees, roofs = [] }) {
   const _v = new THREE.Vector3();
   function update(dt, time, camera, flash, ctx) {
     target = pick(ctx);
-    const k = 1 - Math.exp(-dt / 25);
+    const k = first ? 1 : 1 - Math.exp(-dt / 25);
+    if (first) state.wet = ctx.daylight > 0.5 ? 0.15 : 0.6;
+    first = false;
     state.rain += (target.rain - state.rain) * k;
     state.cloud += (target.cloud - state.cloud) * k;
     // wet: soaks in over a minute of rain, dries over a few minutes (faster in sun)
@@ -334,7 +336,16 @@ export function buildWeather({ quality, trees, roofs = [] }) {
     shared.uCanopyOn.value = q.rainOcclusion ? 1 : 0;
   }
 
-  return { group, update, applyQuality, state, groundTexture: ground };
+  /** Places adds its roofs (sheds) once it knows them: the cabin stays first. */
+  function setRoofs(list) {
+    const all = [roofList[0], ...list].slice(0, 6);
+    for (let i = 0; i < 6; i++) {
+      const r = all[i];
+      if (r) { roofU[i].set(r.minX, r.minZ, r.maxX, r.maxZ); roofTop[i] = r.top; } else { roofU[i].set(1e5, 1e5, 1e5, 1e5); roofTop[i] = -1e5; }
+    }
+  }
+
+  return { group, update, applyQuality, setRoofs, state, groundTexture: ground };
 }
 
 export { CRATER };

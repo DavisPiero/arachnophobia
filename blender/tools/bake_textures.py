@@ -26,6 +26,8 @@ SETS = {
     'gravel': ('Gravel040', True), 'leaves': ('ScatteredLeaves009', True),
     'mossrock': ('Rock063', False), 'bark': ('Bark014', True), 'deadbark': ('Bark012', False),
     'shingles': ('WoodSiding013', False), 'siding': ('WoodSiding008', False), 'fence': ('Fence007A', False),
+    'planks': ('Planks037A', False), 'tin': ('CorrugatedSteel005', False), 'concrete': ('Concrete042A', False),
+    'rust': ('Rust009', False), 'paint': ('PaintedMetal006', False),
 }
 
 

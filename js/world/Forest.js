@@ -7,7 +7,7 @@
 //   west:  slope down to the creek, fallen logs, leaning shed
 // Spider ROUTES are kept clear of trunks, rocks and logs.
 import * as THREE from 'three';
-import { CABIN, WINDOWS, ROUTES, LANDMARKS, CREEK_X, terrainHeight, smooth } from './Layout.js';
+import { CABIN, WINDOWS, ROUTES, LANDMARKS, CREEK_X, CRATER, terrainHeight, smooth } from './Layout.js';
 import * as T from './Textures.js';
 import { uvWorld } from './Cabin.js';
 import { Obstacles } from './Obstacles.js';
@@ -18,6 +18,7 @@ const LANE_CLEAR = 1.6;     // trunks/rocks/logs stay this far from a route poly
 import { creekCenter, creekCarve, groundHeight, buildTerrain } from './Terrain.js';
 import { buildVegetation } from './Vegetation.js';
 import { buildWeather } from './Weather.js';
+import { buildPlaces } from './Places.js';
 export { creekCenter, groundHeight };
 
 const routeSegs = [];
@@ -262,7 +263,7 @@ export function buildForest(scene, quality, lighting) {
   const trunks = (list, k) => { for (const m of list) { m.decompose(_pos, _q, _s); obstacles.circle(_pos.x, _pos.z, k * _s.x); } };
   const group = new THREE.Group();
   group.name = 'forest';
-  const high = quality.tier === 'high';
+  const high = quality.level >= 2;
   const env = T.nightEnv();
   const U = { uTime: { value: 0 }, uWind: { value: 1 } };
   const R = T.rng(4242);
@@ -338,6 +339,15 @@ export function buildForest(scene, quality, lighting) {
     for (let k = 0, t = 0; k < (high ? 30 : 18) && t < 2000; t++) { const z = (R() - 0.5) * 60; const x = creekCenter(z) + (R() < 0.5 ? -1 : 1) * (1.5 + R() * 1.5); if (tryRock(x, z, 0.2 + R() * 0.6)) k++; }
     for (let k = 0, t = 0; k < (high ? 30 : 16) && t < 2000; t++) { const a = R() * 6.28, r = 8 + R() * 40; if (tryRock(Math.cos(a) * r, Math.sin(a) * r, 0.2 + Math.pow(R(), 2) * 1.0)) k++; }
     for (let k = 0, t = 0; k < 8 && t < 400; t++) { const x = 6 + R() * 22, z = (R() - 0.5) * 30; if (tryRock(x, z, 0.3 + R() * 0.5)) k++; }
+    // the crater: boulders out in the basin, and scree heaped at the foot of the cliffs
+    for (let k = 0, t = 0; k < (high ? 160 : 90) && t < 4000; t++) {
+      const a = R() * 6.28, r = 45 + R() * 90, x = CRATER.x + Math.cos(a) * r, z = CRATER.z + Math.sin(a) * r;
+      if (Math.hypot(x, z) > 45 && tryRock(x, z, 0.3 + Math.pow(R(), 2.5) * 2.2)) k++;
+    }
+    for (let k = 0, t = 0; k < (high ? 420 : 220) && t < 6000; t++) {
+      const a = R() * 6.28, r = CRATER.radius - 16 + R() * 18, x = CRATER.x + Math.cos(a) * r, z = CRATER.z + Math.sin(a) * r;
+      if (tryRock(x, z, 0.5 + Math.pow(R(), 1.8) * 3.2)) k++;
+    }
     const im = mkInst(geo, mat, list, 'rocks', cast);
     if (im) im.receiveShadow = quality.shadows;
     rockData = { list, im, cast };
@@ -379,17 +389,19 @@ export function buildForest(scene, quality, lighting) {
   }
 
   // ---------------------------------------------------------------- the old shed (west)
-  group.add(buildShed(quality, env));
+  const oldShed = buildShed(quality, env);
+  group.add(oldShed);
 
   // ---------------------------------------------------------------- creek
   let water;
   {
-    const L = 140, segs = high ? 140 : 70;
+    const L = 250, segs = quality.level >= 2 ? 250 : 125;
     const geo = new THREE.PlaneGeometry(3.4, L, 2, segs);
+    geo.translate(0, 0, 0);
     geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i);
+      const x = p.getX(i), z = p.getZ(i) - 25;   // from the falls (z ~ -150) to the pond (z ~ +100)
       const cx = creekCenter(z);
       p.setXYZ(i, cx + x, terrainHeight(cx, z) + creekCarve(cx, z) + 0.32, z);
     }
@@ -429,6 +441,8 @@ export function buildForest(scene, quality, lighting) {
   // ---------------------------------------------------------------- rain
   const weather = buildWeather({ quality, trees: vegetation.trees, roofs: [] });
   group.add(weather.group);
+  const places = buildPlaces({ env, obstacles, weather });
+  group.add(places.group);
 
   function update(dt, time, flash = 0) {
     U.uTime.value = time;
@@ -475,7 +489,7 @@ export function buildForest(scene, quality, lighting) {
     return true;
   }
 
-  return { group, update, rain: weather.group, weather, useRocks, obstacles, terrain, vegetation };
+  return { group, update, rain: weather.group, weather, places, oldShed, useRocks, obstacles, terrain, vegetation };
 }
 
 // Close-up sharpness for the baked rocks: a small tiling grain (normal + brightness) on top of the atlas.

@@ -1,0 +1,359 @@
+"""The crater's places (visual pass): sheds, the ranger watchtower, the convoy truck, the lab and its fence, den
+mouths, the breach in the west cliff, the hunter's camp.
+
+Parameters: assets/params/places.json. Writes blender/build/places.glb: geometry only, one mesh per place and
+material, named  <place>__<material>  (e.g. tower__planks). The game gives each material a tiling photo texture
+(js/world/Places.js); UVs here are in metres, projected from the side each face looks to, so nothing stretches.
+Every place is modelled around its own origin at ground level, +y up, facing +z.
+"""
+import math
+import os
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+from lib import common as C
+
+
+class Kit:
+    """Collects boxes, cylinders and quads per material for one place."""
+
+    def __init__(self, name):
+        self.name = name
+        self.parts = {}
+
+    def bm(self, mat):
+        if mat not in self.parts:
+            self.parts[mat] = bmesh.new()
+        return self.parts[mat]
+
+    def box(self, mat, center, size, rot=(0, 0, 0)):
+        """center/size in GAME space (x right, y up, z toward the viewer); rot in radians about game x, y, z."""
+        b = self.bm(mat)
+        m = Matrix.Translation(C.G(*center)) @ game_rot(rot) @ Matrix.Diagonal((size[0], size[2], size[1], 1))
+        bmesh.ops.create_cube(b, size=1.0, matrix=m)
+
+    def cyl(self, mat, a, b_, r0, r1=None, seg=10, cap=True):
+        """A cylinder from game point a to b."""
+        b = self.bm(mat)
+        A, B = C.G(*a), C.G(*b_)
+        d = B - A
+        L = d.length
+        q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+        m = Matrix.Translation((A + B) / 2) @ q.to_matrix().to_4x4()
+        bmesh.ops.create_cone(b, cap_ends=cap, segments=seg, radius1=r0, radius2=r1 if r1 is not None else r0, depth=L, matrix=m)
+
+    def quad(self, mat, pts):
+        b = self.bm(mat)
+        vs = [b.verts.new(C.G(*p)) for p in pts]
+        b.faces.new(vs)
+
+    def build(self, out):
+        for mat, b in self.parts.items():
+            me = bpy.data.meshes.new(f'{self.name}__{mat}')
+            bmesh.ops.recalc_face_normals(b, faces=b.faces)
+            b.to_mesh(me)
+            b.free()
+            ob = bpy.data.objects.new(me.name, me)
+            bpy.context.scene.collection.objects.link(ob)
+            box_uv(ob)
+            out.append(ob)
+
+
+def game_rot(r):
+    # game axes -> blender: x -> x, y -> z, z -> -y
+    return (Matrix.Rotation(r[1], 4, 'Z') @ Matrix.Rotation(-r[2], 4, 'Y') @ Matrix.Rotation(r[0], 4, 'X'))
+
+
+def box_uv(ob, scale=1.0):
+    me = ob.data
+    uvl = me.uv_layers.new(name='UVMap')
+    for poly in me.polygons:
+        n = poly.normal
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            if ax == 0:
+                uv = (co.y, co.z)
+            elif ax == 1:
+                uv = (co.x, co.z)
+            else:
+                uv = (co.x, co.y)
+            uvl.data[li].uv = (uv[0] / scale, uv[1] / scale)
+
+
+# ---------------------------------------------------------------- places
+def shed(name, kind, r, W=3.2, D=2.6):
+    k = Kit(name)
+    H, Hb = 2.5, 2.0
+    lean = {'plank': 0.0, 'tin': 0.04, 'collapsed': 0.0, 'old': 0.06}[kind]
+    wall = 'siding' if kind in ('plank', 'old') else 'planks'
+    # floor sill and corner posts
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            h = H if sz < 0 else Hb
+            if kind == 'collapsed' and sx > 0 and sz > 0:
+                h *= 0.4
+            k.box('planks', (sx * W / 2, h / 2, sz * D / 2), (0.12, h, 0.12), (0, 0, lean * sx))
+    # walls as vertical boards with gaps
+    def board_wall(x0, x1, z, h0, h1, missing=()):
+        n = int(abs(x1 - x0) / 0.2)
+        for i in range(n):
+            if i in missing:
+                continue
+            t = (i + 0.5) / n
+            x = x0 + (x1 - x0) * t
+            h = h0 + (h1 - h0) * t
+            k.box(wall, (x, h / 2, z), (0.19, h, 0.03), (0, 0, lean + r.uniform(-0.01, 0.01)))
+    front_missing = (4, 5, 6, 7) if kind != 'collapsed' else (2, 3, 4, 5, 6, 7, 8, 9, 10)
+    board_wall(-W / 2, W / 2, D / 2, Hb, Hb, missing=front_missing)          # front, a doorway
+    board_wall(-W / 2, W / 2, -D / 2, H, H, missing=(r.randint(3, 12),))      # back
+    for sx in (-1, 1):
+        n = int(D / 0.2)
+        for i in range(n):
+            if kind == 'collapsed' and sx > 0 and i > n // 3:
+                continue
+            t = (i + 0.5) / n
+            z = -D / 2 + D * t
+            h = H + (Hb - H) * t
+            if kind == 'plank' and sx < 0 and 5 <= i <= 7:
+                k.box(wall, (sx * W / 2, 0.45, z), (0.03, 0.9, 0.19))   # a window gap
+                k.box(wall, (sx * W / 2, h - 0.25, z), (0.03, 0.5, 0.19))
+                continue
+            k.box(wall, (sx * W / 2, h / 2, z), (0.03, h, 0.19), (0, 0, lean))
+    # the door: ajar, or fallen
+    if kind != 'collapsed':
+        k.box('planks', (0.25, 0.95, D / 2 + 0.35), (0.8, 1.9, 0.04), (0, -1.1, 0))
+    else:
+        k.box('planks', (0.6, 0.06, D / 2 + 1.0), (0.8, 1.9, 0.04), (math.pi / 2 - 0.08, 0.3, 0))
+    # roof
+    roof = 'tin' if kind in ('tin', 'collapsed') else 'shingles'
+    slope = math.atan2(H - Hb, D)
+    if kind == 'collapsed':
+        k.box(roof, (0.4, 1.0, 0.3), (W + 0.5, 0.04, D + 0.5), (0.5, 0.2, -0.35))
+    else:
+        k.box(roof, (0, (H + Hb) / 2 + 0.08, 0), (W + 0.5, 0.05, D + 0.6), (slope, 0, 0))
+        k.box('planks', (0, (H + Hb) / 2 + 0.03, 0), (W + 0.3, 0.06, 0.12), (slope, 0, 0))
+    # things inside and around: a crate, a barrel, a chopping block
+    k.box('planks', (-W / 2 + 0.5, 0.3, -D / 2 + 0.5), (0.6, 0.6, 0.6), (0, 0.3, 0))
+    k.cyl('rust', (W / 2 + 0.5, 0, -0.4), (W / 2 + 0.5, 0.9, -0.4), 0.3, seg=14)
+    k.cyl('deadbark', (-W / 2 - 0.7, 0, D / 2 + 0.3), (-W / 2 - 0.7, 0.5, D / 2 + 0.3), 0.3, seg=12)
+    return k
+
+
+def tower(r):
+    k = Kit('tower')
+    Hp, half = 8.0, 1.5
+    legs = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    spread = 0.55
+    for sx, sz in legs:
+        k.box('planks', (sx * (half + spread / 2), Hp / 2, sz * (half + spread / 2)), (0.22, Hp + 0.3, 0.22), (sz * 0.035, 0, -sx * 0.035))
+    # cross braces on each side, every 2.6 m
+    for lvl in range(3):
+        y0, y1 = 0.6 + lvl * 2.5, 0.6 + (lvl + 1) * 2.5
+        for side in range(4):
+            a, b = legs[side], legs[(side + 1) % 4]
+            w0 = half + spread * (1 - y0 / Hp) / 2 + 0.05
+            w1 = half + spread * (1 - y1 / Hp) / 2 + 0.05
+            for (p, q) in (((a[0] * w0, y0, a[1] * w0), (b[0] * w1, y1, b[1] * w1)), ((a[0] * w1, y1, a[1] * w1), (b[0] * w0, y0, b[1] * w0))):
+                k.cyl('planks', p, q, 0.06, seg=6)
+    # platform, railing, hut
+    k.box('planks', (0, Hp, 0), (half * 2 + 1.0, 0.15, half * 2 + 1.0))
+    for i in range(-4, 5):
+        for (x, z) in ((i * 0.4, -half - 0.5), (i * 0.4, half + 0.5), (-half - 0.5, i * 0.4), (half + 0.5, i * 0.4)):
+            k.box('planks', (x, Hp + 0.5, z), (0.06, 1.0, 0.06))
+    for (x, z, w, d) in ((0, -half - 0.5, 4.0, 0.08), (0, half + 0.5, 4.0, 0.08), (-half - 0.5, 0, 0.08, 4.0), (half + 0.5, 0, 0.08, 4.0)):
+        k.box('planks', (x, Hp + 1.0, z), (w, 0.1, d))
+    hut = 1.2
+    for (x, z, w, d) in ((0, -hut, hut * 2, 0.06), (-hut, 0, 0.06, hut * 2), (hut, 0, 0.06, hut * 2)):
+        k.box('siding', (x, Hp + 0.6, z), (w, 1.1, d))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            k.box('planks', (sx * hut, Hp + 1.4, sz * hut), (0.1, 2.6, 0.1))
+    k.box('shingles', (-0.55, Hp + 2.9, 0), (1.6, 0.06, hut * 2 + 0.6), (0, 0, 0.45))
+    k.box('shingles', (0.55, Hp + 2.9, 0), (1.6, 0.06, hut * 2 + 0.6), (0, 0, -0.45))
+    # ladder up the front
+    for sx in (-0.3, 0.3):
+        k.box('planks', (sx, Hp / 2, half + spread / 2 + 0.6), (0.08, Hp + 0.6, 0.08), (-0.08, 0, 0))
+    for i in range(int(Hp / 0.35)):
+        y = 0.3 + i * 0.35
+        k.box('planks', (0, y, half + spread / 2 + 0.6 - y * 0.08), (0.7, 0.05, 0.06))
+    return k
+
+
+def truck(r):
+    k = Kit('truck')
+    paint, L = 'paint', 7.0
+    # chassis rails
+    for sx in (-0.45, 0.45):
+        k.box('rust', (sx, 0.75, 0), (0.15, 0.25, L))
+    # wheels: three axles, one sunk and flat
+    for i, z in enumerate((-2.6, 1.6, 2.9)):
+        for sx in (-1, 1):
+            sink = 0.25 if (i == 0 and sx < 0) else 0.0
+            k.cyl('rubber', (sx * 1.05, 0.5 - sink, z), (sx * 1.4, 0.5 - sink, z), 0.52, seg=18)
+            k.cyl('rust', (sx * 1.38, 0.5 - sink, z), (sx * 1.42, 0.5 - sink, z), 0.28, seg=12)
+    # cab and hood
+    k.box(paint, (0, 1.75, -2.2), (2.3, 1.6, 1.8))
+    k.box(paint, (0, 1.25, -3.4), (1.9, 0.9, 1.4), (-0.05, 0, 0))
+    k.box('rust', (0, 1.0, -4.15), (2.2, 0.35, 0.2))                            # bumper
+    k.box('dark', (0, 2.05, -3.11), (2.0, 0.6, 0.02), (0.15, 0, 0))             # broken windscreen
+    k.box('dark', (1.16, 2.05, -2.2), (0.02, 0.55, 1.0))
+    k.box(paint, (-1.2, 1.6, -2.0), (0.06, 1.0, 0.9), (0, 0.9, 0))              # the driver's door hanging open
+    # cargo bed and a torn canvas cover on hoops
+    k.box(paint, (0, 1.15, 1.3), (2.4, 0.15, 4.6))
+    for sx in (-1, 1):
+        k.box(paint, (sx * 1.2, 1.55, 1.3), (0.06, 0.7, 4.6))
+    k.box(paint, (0, 1.55, -0.95), (2.4, 0.7, 0.06))
+    for z in (-0.7, 0.5, 1.7, 2.9):
+        for a0 in range(8):
+            a1 = a0 + 1
+            p0 = (math.cos(math.pi * a0 / 8) * 1.2, 1.9 + math.sin(math.pi * a0 / 8) * 1.0, z)
+            p1 = (math.cos(math.pi * a1 / 8) * 1.2, 1.9 + math.sin(math.pi * a1 / 8) * 1.0, z)
+            k.cyl('rust', p0, p1, 0.025, seg=5, cap=False)
+    for a0 in range(8):
+        if a0 in (3, 4):
+            continue          # torn open on top
+        a1 = a0 + 1
+        x0, y0 = math.cos(math.pi * a0 / 8) * 1.21, 1.9 + math.sin(math.pi * a0 / 8) * 1.01
+        x1, y1 = math.cos(math.pi * a1 / 8) * 1.21, 1.9 + math.sin(math.pi * a1 / 8) * 1.01
+        zz = 2.9 if a0 not in (2, 5) else 1.4
+        k.quad('canvas', [(x0, y0, -0.7), (x1, y1, -0.7), (x1, y1, zz), (x0, y0, zz)])
+        k.quad('canvas', [(x0, y0, zz), (x1, y1, zz), (x1, y1, -0.7), (x0, y0, -0.7)])
+    # spilled crates
+    for i in range(4):
+        k.box('planks', (r.uniform(-2.5, 2.5) + 2.0, 0.25, r.uniform(1, 4)), (0.6, 0.5, 0.45), (0, r.uniform(0, 3), r.uniform(-0.2, 0.2)))
+    return k
+
+
+def lab(P, r):
+    k = Kit('lab')
+    W, D = P['w'], P['d']
+    bw, bd, bh = 22.0, 12.0, 6.0
+    # the main block, the annex, a loading dock
+    k.box('concrete', (0, bh / 2, -2), (bw, bh, bd))
+    k.box('concrete', (bw / 2 + 3.5, 2.0, 0), (7, 4.0, 8))
+    k.box('concrete', (-3, 0.6, -2 + bd / 2 + 1.5), (8, 1.2, 3))
+    k.box('rust', (0, bh + 0.15, -2), (bw + 0.4, 0.3, bd + 0.4))              # roof edge
+    # dark windows along the front, a few with boards
+    for i in range(7):
+        x = -bw / 2 + 2 + i * 3.0
+        k.box('dark', (x, 3.6, -2 + bd / 2 + 0.01), (1.6, 1.2, 0.04))
+        if i % 3 == 1:
+            k.box('planks', (x, 3.6, -2 + bd / 2 + 0.05), (1.8, 0.2, 0.04), (0, 0, 0.3))
+    k.box('rust', (3.5, 1.4, -2 + bd / 2 + 0.03), (2.6, 2.8, 0.08))           # the big shutter door
+    k.box('dark', (-7, 1.1, -2 + bd / 2 + 0.02), (1.1, 2.2, 0.06))            # a door left open
+    # on the roof: vents, a water tank
+    for i in range(3):
+        k.box('rust', (-6 + i * 5, bh + 0.8, -3), (1.6, 1.2, 1.6))
+    k.cyl('rust', (bw / 2 + 2, 0, -6), (bw / 2 + 2, 4, -6), 1.4, seg=20)
+    # the fence: posts every 3 m, a chain-link panel between, a gap torn open on the south side
+    hw, hd = W / 2, D / 2
+    path = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd), (-hw, -hd)]
+    gap = (4.0, 7.5)   # metres along the south side where the fence is down
+    for (x0, z0), (x1, z1) in zip(path, path[1:]):
+        L = math.hypot(x1 - x0, z1 - z0)
+        n = max(1, round(L / 3.0))
+        for i in range(n):
+            ax, az = x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n
+            bx, bz = x0 + (x1 - x0) * (i + 1) / n, z0 + (z1 - z0) * (i + 1) / n
+            k.cyl('metal', (ax, 0, az), (ax, 2.6, az), 0.04, seg=6)
+            south = abs(z0 - hd) < 0.1 and abs(z1 - hd) < 0.1
+            s = (ax + hw) if south else -1
+            if south and gap[0] <= s <= gap[1]:
+                # the panel lies flat on the ground, bent
+                k.quad('fence', [(ax, 0.05, az), (bx, 0.05, bz), (bx, 0.5, bz + 2.0), (ax, 0.35, az + 2.2)])
+                continue
+            k.quad('fence', [(ax, 0.05, az), (bx, 0.05, bz), (bx, 2.4, bz), (ax, 2.4, az)])
+            k.cyl('metal', (ax, 2.5, az), (bx, 2.5, bz), 0.025, seg=5, cap=False)
+    return k
+
+
+def den(name, r):
+    k = Kit(name)
+    # a mound of rock around a black hole sloping down into the ground
+    for i in range(14):
+        a = math.pi * 2 * i / 14
+        rr = 2.6 + r.uniform(-0.3, 0.4)
+        s = r.uniform(0.7, 1.4)
+        k.box('rock', (math.cos(a) * rr, s * 0.25, math.sin(a) * rr), (s * 1.3, s * 0.9, s), (r.uniform(-0.4, 0.4), a, r.uniform(-0.4, 0.4)))
+    for i in range(6):
+        a = math.pi * (0.15 + 0.7 * i / 5)
+        k.box('rock', (math.cos(a) * 2.0, 1.6 + math.sin(a) * 0.4, -0.6), (1.4, 1.0, 1.6), (0.3, a, 0.2))
+    # the throat: a black funnel going down
+    seg = 18
+    b = k.bm('dark')
+    rings = []
+    for j, (rad, y) in enumerate(((2.0, 0.15), (1.5, -1.0), (1.0, -2.5), (0.5, -4.0))):
+        ring = [b.verts.new(C.G(math.cos(2 * math.pi * i / seg) * rad * 1.2, y, math.sin(2 * math.pi * i / seg) * rad - j * 0.6)) for i in range(seg)]
+        rings.append(ring)
+    for ra, rb in zip(rings, rings[1:]):
+        for i in range(seg):
+            b.faces.new((ra[i], ra[(i + 1) % seg], rb[(i + 1) % seg], rb[i]))
+    # webs across the mouth
+    for i in range(4):
+        a0, a1 = r.uniform(0, 3.1), r.uniform(0, 3.1)
+        k.quad('web', [(math.cos(a0) * 2.1, 0.2, math.sin(a0) * 1.8), (math.cos(a0) * 1.4, 1.6, -0.2), (math.cos(a1 + 3.1) * 1.4, 1.5, -0.3), (math.cos(a1 + 3.1) * 2.1, 0.1, math.sin(a1) * 1.8)])
+    return k
+
+
+def breach(r):
+    k = Kit('breach')
+    # two leaning slabs of the cliff with a dark split between, rubble at the foot, webs
+    for sx in (-1, 1):
+        for j in range(4):
+            k.box('rock', (sx * (2.2 + j * 0.6), 6 + j * 3, -j * 1.2), (3.2, 12 - j * 1.5, 3.0), (0.1 * j, sx * 0.15, -sx * (0.08 + j * 0.03)))
+    k.box('dark', (0, 6, -1.6), (2.2, 12, 0.2))
+    for i in range(18):
+        s = r.uniform(0.4, 1.3)
+        k.box('rock', (r.uniform(-4, 4), s * 0.3, r.uniform(0, 5)), (s * 1.2, s * 0.8, s), (r.uniform(-0.5, 0.5), r.uniform(0, 3), r.uniform(-0.5, 0.5)))
+    for i in range(6):
+        y = r.uniform(0.5, 7)
+        k.quad('web', [(-1.6, y, -1.2), (1.6, y + r.uniform(-0.8, 0.8), -1.2), (1.2, y + 2.2, -0.9), (-1.2, y + 1.8, -0.9)])
+    return k
+
+
+def camp(r):
+    k = Kit('camp')
+    for i in range(10):
+        a = math.pi * 2 * i / 10
+        k.box('rock', (math.cos(a) * 0.7, 0.1, math.sin(a) * 0.7), (0.3, 0.22, 0.25), (0, a, 0))
+    for i in range(4):
+        a = i * 0.8
+        k.cyl('charcoal', (math.cos(a) * 0.4, 0.08, math.sin(a) * 0.4), (-math.cos(a) * 0.3, 0.12, -math.sin(a) * 0.3), 0.06, seg=7)
+    # a tripod with a pot
+    for i in range(3):
+        a = i * 2.09
+        k.cyl('deadbark', (math.cos(a) * 0.8, 0, math.sin(a) * 0.8), (0, 1.5, 0), 0.03, seg=6)
+    k.cyl('metal', (0, 0.7, 0), (0, 0.95, 0), 0.16, 0.18, seg=12)
+    # an A-frame tent, torn and sagging
+    tx, tz, L = -2.8, -1.0, 2.4
+    k.cyl('deadbark', (tx, 1.25, tz - L / 2), (tx, 1.1, tz + L / 2), 0.03, seg=6)
+    for sx in (-1, 1):
+        k.quad('canvas', [(tx, 1.25, tz - L / 2), (tx, 1.1, tz + L / 2), (tx + sx * 1.0, 0.02, tz + L / 2 + 0.1), (tx + sx * 1.1, 0.02, tz - L / 2)])
+        k.quad('canvas', [(tx + sx * 1.1, 0.02, tz - L / 2), (tx + sx * 1.0, 0.02, tz + L / 2 + 0.1), (tx, 1.1, tz + L / 2), (tx, 1.25, tz - L / 2)])
+    # a log bench and a split-wood pile
+    k.cyl('deadbark', (1.4, 0.22, -1.5), (1.6, 0.22, 1.2), 0.22, seg=10)
+    for i in range(8):
+        k.cyl('deadbark', (2.4 + (i % 3) * 0.25, 0.1 + (i // 3) * 0.2, 1.8), (2.4 + (i % 3) * 0.25, 0.1 + (i // 3) * 0.2, 2.4), 0.09, seg=6)
+    return k
+
+
+def build(P):
+    C.reset_scene()
+    r = C.rng(P.get('seed', 5))
+    out = []
+    for i, kind in enumerate(['plank', 'tin', 'collapsed']):
+        shed(f'shed_{i}', kind, r).build(out)
+    shed('shed_old', 'old', r, W=2.6, D=2.1).build(out)
+    tower(r).build(out)
+    truck(r).build(out)
+    lab(P['lab'], r).build(out)
+    for i in range(2):
+        den(f'den_{i}', r).build(out)
+    breach(r).build(out)
+    camp(r).build(out)
+    C.export_glb(out, 'places')
+    tris = sum(len(o.data.polygons) for o in out) * 2
+    return [f'{len(out)} meshes, about {tris} triangles']
