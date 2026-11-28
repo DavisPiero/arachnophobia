@@ -150,6 +150,17 @@ export function buildPlaces({ env, obstacles, weather }) {
     water.push(fallMat);
   }
 
+  // the lowest ground under an object's footprint (a 5 x 5 grid over its turned bounding box)
+  const _b = new THREE.Box3();
+  function lowestUnder(o) {
+    _b.setFromObject(o);
+    let lo = Infinity;
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+      lo = Math.min(lo, groundHeight(_b.min.x + (_b.max.x - _b.min.x) * i / 4, _b.min.z + (_b.max.z - _b.min.z) * j / 4));
+    }
+    return lo;
+  }
+
   let placed = false;
   function useModels(models) {
     if (!models || placed) return false;
@@ -167,9 +178,13 @@ export function buildPlaces({ env, obstacles, weather }) {
       }
       if (!g.children.length) continue;
       // stand it on the lowest corner of its footprint so nothing floats
-      const y = name === 'cabin' ? CABIN.groundY : Math.min(groundHeight(x, z), groundHeight(x + 1.5, z + 1.5), groundHeight(x - 1.5, z - 1.5), groundHeight(x + 1.5, z - 1.5), groundHeight(x - 1.5, z + 1.5));
-      g.position.set(x, y - sink, z);
+      // (sampled over the whole footprint, turned with the place: big places used to float on slopes)
       g.rotation.y = rot;
+      g.position.set(x, 0, z);
+      g.updateMatrixWorld(true);
+      const y = name === 'cabin' ? CABIN.groundY : lowestUnder(g);
+      g.position.y = y - sink;
+      g.userData.grounded = !/^(den|breach)/.test(name);   // dens and the breach are dug into slopes on purpose
       group.add(g);
       solid.push(g);
     }
