@@ -120,7 +120,7 @@ spider at 15 m; no battery. It is the way to see outside. A watcher caught in th
 One old-terminal look for every screen (user: "make it Unix"): a boot gate (the first tap starts sound), a black
 loading screen with a boot log typing itself out (a containment breach, things in the walls), a main menu on an old
 CRT on a lab bench with a scientist's notebook and webs, and pause, game-over and settings in the same terminal style.
-Settings has four tabs: Gameplay (look speed, invert, hints), Graphics (quality, film effects, brightness), Audio
+Settings has four tabs: Gameplay (look speed, invert, hints), Graphics (quality: low, medium, high or ultra, applied at once; film effects, brightness), Audio
 (volumes, mute), Controls (rebind keys; the touch layout on phones). No controls list on the main menu.
 
 In play: big wave titles ("Wave 3 survived · fresh rounds are on the ammo table"), short red notices under the
@@ -170,6 +170,14 @@ Every loaded model has a code-made fallback.
    - E. Creatures: two species per size (small, medium, large), human-spider fusion, faces sculpted from the
      user's references, behaviours per species (reactions to being shot, ambush, retreat). Replaces the fat Sac.
    - F. Weapons and sound: fists → axe → pistol → rifle → shotgun (+ flares), Blender models, a new sound batch.
+
+8. Visual pass (2026-11-28): the crater (cliffs, rolling ground, the places as models: sheds, watchtower, convoy
+   truck, fenced lab, den mouths, the breach, hunter's camp, falls and pond), ground of eight blended photo materials
+   that never repeat, Blender conifers with distance levels, a sun that follows the clock and a sky shared with the
+   reflections, ground fog that pools in low places, rain that follows you and stops under roofs and trees, wet
+   ground and puddles, weather by day, light in the air (lamp glow, the torch cone, sun shafts), four graphics levels
+   switched live. Ultra adds big sharp sun shadows, bloom, more steps of light in the air, 2K ground and dense grass.
+   *(Still to do from that pass: the cabin's furniture, the shotgun and flare models.)*
 
 The long-term goal is a semi-open-world survival horror; behaviours and assets should carry over to it.
 

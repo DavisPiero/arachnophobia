@@ -28,17 +28,18 @@ Read `SPEC.md` (what makes it good, what is not in yet), `SURVIVAL.md` (the plan
 - `node tools/poses.mjs [shots/poses] [--mobile] [--only=hip,aim,fists,punch,shotgun,flare,flarelit,...]` — every first-person pose in one headless session
 - `node tests/fistbot.mjs [waves=2] [easy|normal|hard]` — a bot plays the fists-only start fast (steps the clock itself)
 - `dev/place.html` (with `npm start`) — placement tool: drag the table, clock and lantern; Save writes `js/world/placement.js`
+- `Blender -b --factory-startup -P blender/tools/bake_textures.py` — bake the CC0 photo sets the game loads at run time (ground, bark, roofs, places) into `assets/textures/`
 - `ASSET_FAST=1 npm run assets <name>` — quick small bake for iterating on shapes (never commit a fast build)
 - Blender check tools (run with `Blender -b --factory-startup -P <tool> -- ...`): `blender/tools/viewmodel.py hip|aim|axe|arm_<name>`
   (studio-lit render of the first-person layout, to `shots/`), `blender/tools/clipcheck.py` (does any hand pass through the rifle?)
 
-URL switches: `mute=1`, `autostart=1` (skip the start screen), `menu=1` (straight to the 3D main menu), `mode=waves|survival` (with autostart; default survival), `quality=low|high`, `debug=1` (stats + free keys; G unlocks every weapon, N ends the wave, T skips to the end of the day, dusk or dawn), `assets=0` (code-made models).
+URL switches: `mute=1`, `autostart=1` (skip the start screen), `menu=1` (straight to the 3D main menu), `mode=waves|survival` (with autostart; default survival), `quality=low|medium|high|ultra`, `debug=1` (stats + free keys; G unlocks every weapon, N ends the wave, T skips to the end of the day, dusk or dawn), `assets=0` (code-made models).
 
 ## Layout of the code
 
 ```
 js/core     Game state machine, config, quality tier, event bus, asset loader
-js/world    Layout (shared positions), cabin, forest, procedural textures, lighting
+js/world    Layout (shared positions, the crater, places, paths), cabin, forest, terrain, vegetation, places, weather, fog, sky, lighting
 js/spiders  Spider models and leg rig, types, AI, waves
 js/player   Movement/camera/health, weapon, ammo table
 js/systems  Window visibility + damage, red eyes

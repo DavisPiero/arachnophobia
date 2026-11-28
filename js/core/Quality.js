@@ -15,7 +15,7 @@ const TIERS = {
   low: {
     level: 0, pixelRatio: Math.min(dpr, 1.0),
     shadows: true, moonShadows: false, shadowMapSize: 512, sunShadowSize: 0, sunShadowRange: 0,
-    treeDensity: 0.3, grassCount: 1200, fernDensity: 0.5, rainDrops: 900, splashes: 0,
+    treeDensity: 0.75, grassCount: 1200, fernDensity: 0.5, rainDrops: 900, splashes: 0,
     terrainRes: 120, texRes: 1024, aniso: 4, viewDistance: 130,
     lodNear: 8, lodMid: 18, cardRange: 70, dayFog: 2.2,
     msaa: 0, bloom: false, atmos: 0, fogNoise: false, rainOcclusion: false, puddles: false,

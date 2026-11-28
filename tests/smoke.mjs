@@ -362,6 +362,25 @@ await Promise.all(['desktop', 'phone'].map(async (device) => {
   check(s1.out.outside && s1.out.z > 8 && s1.out.y < -0.1, 'Survival: through the open door and down onto the ground outside');
   check(s1.logsGot === 1 && s1.pack === 0 && s1.light === 1 && !s1.wavesRun, 'Survival: back inside, the pack is emptied onto the woodpile; no waves by day');
   check(s1.wavesBoards && !s1.wavesLeave, 'Waves mode keeps the door boarded and you inside');
+
+  // visual pass: the crater's cliffs stop you, and the graphics level changes without a reload
+  const vp = await page.evaluate(async () => {
+    const g = window.game, p = g.player;
+    g.setMode('survival');
+    p.canLeave = true; p.outside = true;
+    p.position.set(0, 0, 200);                       // far past the south cliff
+    g.update(0.033); g.update(0.033);
+    const d = Math.hypot(p.position.x - 6, p.position.z + 14);
+    const Q = await import('./js/core/Quality.js');
+    const before = Q.Quality.tier;
+    Q.setQualityTier('ultra'); g.update(0.033); g.render?.(0.033);
+    const ultra = Q.Quality.tier;
+    Q.setQualityTier(before); g.update(0.033);
+    p.position.set(0, 0, 1); p.outside = false; g.setMode('waves');
+    return { d: Math.round(d), ultra, back: Q.Quality.tier, before };
+  });
+  check(vp.d <= 144, `the crater's cliffs turn you back (${vp.d} m from the centre)`);
+  check(vp.ultra === 'ultra' && vp.back === vp.before, `the graphics level changes while playing (${vp.before} -> ${vp.ultra} -> ${vp.back})`);
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
   await ctx.close();
 }).concat(menuCheck));

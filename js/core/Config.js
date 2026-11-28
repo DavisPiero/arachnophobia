@@ -100,7 +100,7 @@ export const Config = {
   // brightness floors (tests/brightness.mjs): the hands, gun and spiders must never read as black shapes
   render: {
     exposure: 1.15,          // tone mapping exposure, desktop
-    exposureLow: 1.32,       // phones: dimmer screens, often lower brightness settings
+    exposureLow: 1.25,       // phones: dimmer screens, often lower brightness settings (was 1.32; the crater's night read a touch too bright, 2026-11-28)
     viewAlbedo: 3.4,         // hands and gun: multiplies the baked colour textures (they average ~3% reflectance)
     viewAmbient: 1.4,        // hands and gun: soft warm fill (was 0.32)
     viewKeyMin: 1.3,         // hands and gun: the warm key light never drops below this (was 0.5)

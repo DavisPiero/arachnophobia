@@ -3,6 +3,7 @@
 // in your pack (Config.survival.pack places); walk back into the cabin and the pack is emptied into the woodpile, the
 // ammo table and the medical table. Meshes are code-made placeholders until S4.
 import * as THREE from 'three';
+import { tex } from '../world/TexLoader.js';
 import { Config } from '../core/Config.js';
 
 const S = Config.survival;
@@ -23,9 +24,10 @@ export class Pickups {
     this.pack = [];
     this.target = null;
     this.mats = {
-      bark: new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }),
-      wood: new THREE.MeshStandardMaterial({ color: 0x9a7f5a, roughness: 1 }),
-      tin: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.6, metalness: 0.5 }),
+      // photo textures from assets/textures (visual pass); without the files they keep a plain colour
+      bark: new THREE.MeshStandardMaterial({ map: tex('deadbark', 'c', { repeat: [0.4, 1] }), normalMap: tex('deadbark', 'n', { repeat: [0.4, 1] }), color: 0xa08a70, roughness: 1 }),
+      wood: new THREE.MeshStandardMaterial({ map: tex('bark', 'c', { repeat: [0.4, 1] }), normalMap: tex('bark', 'n', { repeat: [0.4, 1] }), color: 0xc0a890, roughness: 1 }),
+      tin: new THREE.MeshStandardMaterial({ map: tex('paint', 'c', { repeat: [0.4, 0.4] }), normalMap: tex('paint', 'n', { repeat: [0.4, 0.4] }), color: 0x6b7346, roughness: 0.55, metalness: 0.5 }),
       stencil: new THREE.MeshStandardMaterial({ color: 0xc9b98a, roughness: 0.8 }),
       leaf: new THREE.MeshStandardMaterial({ color: 0x4f6b38, roughness: 0.9 }),
       flower: new THREE.MeshStandardMaterial({ color: 0xe8e4d4, roughness: 0.9 }),
@@ -68,11 +70,15 @@ export class Pickups {
       }
       // the branches lie along x: each loop of twine stands across them (its ring in the y-z plane)
       for (const x of [-0.25, 0.25]) add(new THREE.TorusGeometry(0.11, 0.014, 4, 12), M.twine, x, 0.08, 0, 0, Math.PI / 2, 0);
+      // twigs sticking out of the bundle
+      for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.004, 0.01, 0.25 + R() * 0.2, 4), M.bark, (R() - 0.5) * 1.0, 0.1, (R() - 0.5) * 0.1, (R() - 0.5) * 1.2, R() * 6, 1.0 + R() * 0.6);
     } else if (type === 'ammo') {
       // an olive ammo tin with a pale stencil band and a handle
       add(new THREE.BoxGeometry(0.34, 0.2, 0.17), M.tin, 0, 0.1, 0);
       add(new THREE.BoxGeometry(0.345, 0.04, 0.175), M.stencil, 0, 0.13, 0);
       add(new THREE.TorusGeometry(0.06, 0.008, 4, 10, Math.PI), M.tin, 0, 0.2, 0);
+      add(new THREE.BoxGeometry(0.36, 0.025, 0.19), M.tin, 0, 0.205, 0);                  // the lid's lip
+      add(new THREE.BoxGeometry(0.05, 0.07, 0.03), M.tin, 0.17, 0.17, 0, 0, 0, 0.2);        // the latch
     } else {
       // yarrow: a clump of stems with flat white flower heads
       for (let i = 0; i < 7; i++) {

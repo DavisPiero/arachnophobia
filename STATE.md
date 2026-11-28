@@ -1,31 +1,24 @@
 # State
 
-**Where we are:** the survival plan (`SURVIVAL.md`) is down to four steps: S0 modes, S1 first day, S2 basin and
-workbench, S3 the long game, S4 make it real. **S0 and S1 are done and merged.** Survival now starts in the morning:
-open the door, walk the forest, pick up branches, ammo tins and yarrow, carry them home before dusk, hold the cabin
-through a night of three waves, and wake to the next day. Waves mode is the old endless night, door boarded.
+**Where we are:** the visual pass is merged (2026-11-28). The cabin now sits in a crater about 290 m across, ringed by
+cliffs, with places to find: four sheds, a ranger watchtower, a convoy truck on the old road, a fenced lab in the
+north, two den mouths, the breach in the west cliff, a hunter's camp, falls and a pond. The ground, trees, sky, sun,
+fog, rain and weather are new, and Settings → Graphics has low / medium / high / ultra, applied at once.
+Survival S0 and S1 are done; S2 (what the places give, the map, the workbench) is next.
 
-**Next:** play S1 by hand and tell me how it feels (day length, how much lies out there, the pack size, the spiders
-chasing you outside). Then S2: the full crater with cliffs and places, and the workbench to spend what you gather.
+**Next:** walk the crater by day and at night on high and ultra, and tell me what looks wrong or flat. Then either
+finish the visual pass (the cabin's furniture, the shotgun and flare models) or go on to S2.
 
-**Still wanted from the horror rework:** D (warmth, lanterns going out, gunshots draw spiders; folds into S2–S3),
-E (creatures, needs your references), F (weapons, sounds, a fire crackle).
+**Open with you (guesses stay guesses until you confirm; my recommendation in brackets):**
+- Weather by day: day 1 clear, then clear / overcast / drizzle at random; every night rains. (Keep.)
+- Where the places stand (`js/world/Layout.js` PLACES): lab far north, tower north-east, truck south, three sheds,
+  two dens. (Move any you like; the placement tool does not cover them yet.)
+- The cliffs replace the old 58 m limit; pickups still lie within 50 m of the cabin. (Keep for now; S2 spreads them.)
+- Phones: low draws far trees only to 70 m and has a thicker day haze to hide it. (Check on a real phone.)
+- S1 numbers, Waves breaks, death rules, clock position, two-room cabin: still as listed in the last hand-off.
 
-**Open with you (survival; guesses stay guesses until you confirm, my recommendation in brackets):**
-- S1 numbers: day 8 min, dusk 1, three waves a night, a pack of 6, 15 things out each morning. (Keep, tune by playing.)
-- Waves breaks 15 s and a weapon every two waves? (yes)
-- Outside: reload from a belt pouch and bandage anywhere, slowly? (yes, Survival only; planned for S3)
-- No hunger or thirst at first? (yes)
-- Death: lose the trip by day, replay from the morning at night? (yes; S3. Today dying still ends the run)
-- Where is the lab (I put it far north) and how many sheds and den mouths (I guessed 3–4 sheds)?
+**Seen, not fixed:** foliage cards look flat right up against your face; meadow grass is stiff card tufts; sheds and
+the lab are simple boxes up close; wetness darkens the ground only (not wood or rock yet).
 
-**Open with you (older):**
-- Clock position (move it with `dev/place.html`); bandages only at the medical table in Waves?
-- Phones: lower the fists' guard? Faces: references for session E. Is the two-room cabin still wanted?
-
-**Seen, not fixed (your call):** the flashlight is a blown-out white disc on anything close; a seam in the cabin
-wall texture; `DECISIONS.md` is at 197 lines and will need its oldest phase archived soon.
-
-**Tools:** `npm test`; `node tests/fistbot.mjs`; `node tests/brightness.mjs`; `dev/place.html`.
-`?mode=waves` with `autostart=1` starts Waves. `?debug=1`: **T** skips to the end of the day/dusk/dawn, **G** weapons,
-**N** ends the wave, **U** runner inside, **B** breaks planks.
+**Tools:** `npm test` (now also checks the cliffs and a live level switch); `node tests/brightness.mjs`;
+`node tests/fistbot.mjs`; `dev/place.html`. `?quality=low|medium|high|ultra`. `?debug=1`: **T** skips the day.

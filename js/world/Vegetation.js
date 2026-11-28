@@ -192,7 +192,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   const trunkWind = foliage(barkMat.clone(), { wind: 0.0003 });
   const cardTex = tex('treecards', 'c'); cardTex.wrapS = cardTex.wrapT = THREE.ClampToEdgeWrapping;
   let cardCells = 6;
-  const cardMat = foliage(new THREE.MeshStandardMaterial({ map: cardTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, color: 0xb0b8b0 }), { wind: 0.00015, cards: cardCells, translucent: 0.3 });
+  const cardMat = foliage(new THREE.MeshStandardMaterial({ map: cardTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, color: 0x8e968e }), { wind: 0.00015, cards: cardCells, translucent: 0.3 });
 
   // ---- meshes per species and level
   const levels = { near: [], mid: [] };
@@ -324,7 +324,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     return g;
   })();
   const grassFade = { value: new THREE.Vector2(20, 28) }, fernFade = { value: new THREE.Vector2(25, 34) };
-  const grassMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(1.5, 1.45, 1.05), envMap: env, envMapIntensity: 0.15 }), { wind: 0.09, fade: grassFade, translucent: 0.5 });
+  const grassMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(1.15, 1.15, 0.88), envMap: env, envMapIntensity: 0.15 }), { wind: 0.09, fade: grassFade, translucent: 0.5 });
   const fernMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.6, color: new THREE.Color(0.9, 0.95, 0.85), envMap: env, envMapIntensity: 0.15 }), { wind: 0.08, fade: fernFade, translucent: 0.5 });
   const grassIM = new THREE.InstancedMesh(grassGeo, grassMat, 1), fernIM = new THREE.InstancedMesh(fernGeo, fernMat, 1);
   for (const im of [grassIM, fernIM]) { im.frustumCulled = false; im.receiveShadow = true; group.add(im); }
@@ -388,6 +388,8 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     FOLIAGE_U.uTime.value = time;
     FOLIAGE_U.uWind.value = 1 + 0.4 * Math.sin(time * 0.11);
     const day = SKY_UNIFORMS.uDay.value;
+    // meadow grass: as dark as it always was at night (the darkness checks are tuned to it), brighter by day
+    grassMat.color.setRGB(0.85 + 0.45 * day, 0.9 + 0.4 * day, 0.75 + 0.25 * day);
     FOLIAGE_U.uSunDir.value.copy(day > 0.05 ? SKY_UNIFORMS.uSunDir.value : SKY_UNIFORMS.uMoonDir.value);
     FOLIAGE_U.uSunCol.value.copy(SKY_UNIFORMS.uSunCol.value).multiplyScalar(day * (1 - 0.6 * SKY_UNIFORMS.uCloud.value));
     timer -= dt;
