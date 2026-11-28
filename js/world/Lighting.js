@@ -226,7 +226,7 @@ export function buildLighting(scene, renderer, quality) {
     _c.lerp(FOG_WARM, warm * (1 - cloud * 0.5) * 0.8).multiplyScalar(THREE.MathUtils.lerp(0.35, 1, THREE.MathUtils.smoothstep(elev, -0.08, 0.25)));
     _dayFog.copy(FOG_COLOR).lerp(_c, e * 0.5 + f * 0.5);
     const morning = 1 - THREE.MathUtils.smoothstep(hours, 7.5, 11);
-    const dayDensity = D.fogDensity * (1 + rain * 0.8 + cloud * 0.3);
+    const dayDensity = D.fogDensity * (1 + rain * 0.8 + cloud * 0.3) * (fogLevel.dayFog || 1);
     scene.fog.density = THREE.MathUtils.lerp(NIGHT_FOG_DENSITY, dayDensity, f);
     FOGX.height = THREE.MathUtils.lerp(0.012, 0.018 + 0.05 * morning + 0.02 * rain + 0.012 * warm, f);
     FOGX.falloff = THREE.MathUtils.lerp(3.5, 5 + 3 * morning, f);

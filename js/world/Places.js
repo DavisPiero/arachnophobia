@@ -11,6 +11,7 @@ import { PLACES, LANDMARKS, CRATER, CABIN } from './Layout.js';
 import { groundHeight, creekCenter } from './Terrain.js';
 import { tex } from './TexLoader.js';
 import * as T from './Textures.js';
+import { limitShadow } from './Lighting.js';
 
 const REPEAT = { siding: 0.5, planks: 0.5, shingles: 0.6, tin: 0.5, concrete: 0.3, rust: 0.5, paint: 0.4, rock: 0.25, deadbark: 0.6 };
 
@@ -160,6 +161,7 @@ export function buildPlaces({ env, obstacles, weather }) {
         const key = mesh.slice(name.length + 2);
         const m = new THREE.Mesh(data.geometry, mats[key] || mats.planks);
         m.castShadow = key !== 'web' && key !== 'dark';
+        if (m.castShadow) limitShadow(m, 'dir');   // only the sun and moon: the cabin's lamps would draw them six times
         m.receiveShadow = true;
         g.add(m);
       }

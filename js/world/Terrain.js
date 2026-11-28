@@ -139,6 +139,30 @@ function terrainMaterial(env, quality, U) {
         vec3 N0 = normalize(vTN);
         float slope = 1.0 - N0.y;
         float rockW = smoothstep(0.22, 0.42, slope + (tNoise(vTW.xz * 0.15) - 0.5) * 0.12);
+        #ifdef TERRAIN_CHEAP
+          // low: the forest floor, the strongest painted layer, and rock seen from one side
+          float sw[6]; sw[0] = sA.r; sw[1] = sA.g; sw[2] = sA.b; sw[3] = sA.a; sw[4] = sB.r; sw[5] = sB.g;
+          int bi = 0; float bv = sw[0];
+          for (int i = 1; i < 6; i++) if (sw[i] > bv) { bv = sw[i]; bi = i; }
+          int bl = bi < 4 ? bi + 1 : bi + 2;
+          vec3 tc = vec3(0.0), tn = vec3(0.0), tm = vec3(0.0); float wsum = 0.0;
+          float mixK = 0.0;
+          vec3 c0, n0, m0; tLayer(0, vTW.xz, mixK, c0, n0, m0);
+          float w0 = max(0.35 - bv, 0.05) + m0.b * 0.2;
+          tc += c0 * w0; tn += vec3(n0.x, 0.0, n0.y) * w0; tm += m0 * w0; wsum += w0;
+          if (bv > 0.05) {
+            vec3 c1, n1, m1; tLayer(bl, vTW.xz, mixK, c1, n1, m1);
+            float w1 = bv + m1.b * 0.2;
+            tc += c1 * w1; tn += vec3(n1.x, 0.0, n1.y) * w1; tm += m1 * w1; wsum += w1;
+          }
+          if (rockW > 0.02) {
+            vec3 cr, nr, mr;
+            bool sideX = abs(N0.x) > abs(N0.z);
+            tLayer(5, sideX ? vTW.zy : vTW.xy, mixK, cr, nr, mr);
+            float wr = rockW * 3.0;
+            tc += cr * wr; tn += (sideX ? vec3(0.0, nr.y, nr.x) : vec3(nr.x, nr.y, 0.0)) * wr; tm += mr * wr; wsum += wr;
+          }
+        #else
         float w[8];
         w[0] = 0.35; w[1] = sA.r; w[2] = sA.g; w[3] = sA.b; w[4] = sA.a; w[5] = rockW * 3.0; w[6] = sB.r; w[7] = sB.g;
         float mixK = tNoise(vTW.xz * 0.11) * 0.7 + tNoise(vTW.xz * 0.37 + 5.0) * 0.3;
@@ -172,6 +196,7 @@ function terrainMaterial(env, quality, U) {
           float hw = max(lm[L].b + lw[L] - hmax + 0.25, 0.0);
           tc += lc[L] * hw; tn += ln[L] * hw; tm += lm[L] * hw; wsum += hw;
         }
+        #endif
         tc /= wsum; tn /= wsum; tm /= wsum;
         // big soft colour patches across the map
         float macro = tNoise(vTW.xz * 0.012) * 0.6 + tNoise(vTW.xz * 0.045 + 11.0) * 0.4;
@@ -203,8 +228,17 @@ function terrainMaterial(env, quality, U) {
         normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
       `);
   };
-  mat.customProgramCacheKey = () => 'terrain';
+  mat.customProgramCacheKey = () => 'terrain' + (mat.defines?.TERRAIN_CHEAP ? 'cheap' : '');
+  setCheap(mat, quality);
   return mat;
+}
+
+function setCheap(mat, q) {
+  const cheap = q.level === 0;
+  mat.defines = mat.defines || {};
+  if (!!mat.defines.TERRAIN_CHEAP === cheap) return;
+  if (cheap) mat.defines.TERRAIN_CHEAP = ''; else delete mat.defines.TERRAIN_CHEAP;
+  mat.needsUpdate = true;
 }
 
 // ------------------------------------------------------------------ build
@@ -257,6 +291,7 @@ export function buildTerrain(quality, env) {
   function applyQuality(q) {
     if (q.terrainRes !== res) { res = q.terrainRes; mesh.geometry.dispose(); mesh.geometry = buildGeometry(res); }
     U.uDetail.value = q.level >= 1 ? 1 : 0;
+    setCheap(mat, q);
     loadTextures(q);
   }
   function update(time, wet, raining) {

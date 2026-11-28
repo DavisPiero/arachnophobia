@@ -142,7 +142,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   };
   const occupy = (x, z, r) => { const k = Math.floor(x / cell) * 10007 + Math.floor(z / cell); if (!grid.has(k)) grid.set(k, []); grid.get(k).push([x, z, r]); };
   const add = (x, z, s, v, solid = true) => {
-    trees.push({ x, y: groundHeight(x, z) - 0.15 * s, z, s, ry: R() * Math.PI * 2, v });
+    trees.push({ x, y: groundHeight(x, z) - 0.15 * s, z, s, ry: R() * Math.PI * 2, v, k: R() });
     if (solid) obstacles.circle(x, z, 0.36 * s);
   };
 
@@ -153,7 +153,8 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     add(x, z, 0.17 + R() * 0.2, 2 + (k & 1), false); occupy(x, z, 0.8); k++;
   }
   // the crater: rejection sampling over a disc around the crater centre, closer spacing near the cabin
-  const target = Math.round(5600 * quality.treeDensity);
+  // the same trees on every level (what you can bump into must not change); the level only thins the far cards
+  const target = 4600;
   for (let placed = 0, tries = 0; placed < target && tries < target * 40; tries++) {
     const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * (CRATER.radius - 10);
     const x = CRATER.x + Math.cos(a) * rr, z = CRATER.z + Math.sin(a) * rr;
@@ -175,10 +176,10 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   }
   // on the cliff tops: a dark ragged skyline (always far, so always cards)
   const rim = [];
-  for (let k = 0, n = Math.round(1400 * Math.max(0.5, quality.treeDensity)); k < n; k++) {
+  for (let k = 0, n = 1200; k < n; k++) {
     const a = R() * Math.PI * 2, rr = CRATER.radius + 12 + R() * 40;
     const x = CRATER.x + Math.cos(a) * rr, z = CRATER.z + Math.sin(a) * rr;
-    rim.push({ x, y: groundHeight(x, z) - 0.3, z, s: 0.8 + R() * 0.6, ry: R() * 6, v: 2 + Math.floor(R() * 4) });
+    rim.push({ x, y: groundHeight(x, z) - 0.3, z, s: 0.8 + R() * 0.6, ry: R() * 6, v: 2 + Math.floor(R() * 4), k: R() * 0.6 });
   }
 
   // ---- materials
@@ -256,7 +257,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     const a = R() * 6.28, rr = 8 + R() * 12, x = d.x + Math.cos(a) * rr, z = d.z + Math.sin(a) * rr;
     (R() < 0.5 ? snagList : deadList).push([x, z, 0.7 + R() * 0.5]);
   }
-  for (let k = 0, t = 0; k < 160 * quality.treeDensity + 40 && t < 4000; t++) {   // stumps and strays
+  for (let k = 0, t = 0; k < 170 && t < 4000; t++) {   // stumps and strays
     const a = R() * 6.28, rr = Math.sqrt(R()) * (CRATER.radius - 14), x = CRATER.x + Math.cos(a) * rr, z = CRATER.z + Math.sin(a) * rr;
     if (density(x, z) === 0 || Math.hypot(x, z) < 9) continue;
     (R() < 0.75 ? stumpList : R() < 0.5 ? deadList : snagList).push([x, z, 0.7 + R() * 0.6]); k++;
@@ -341,7 +342,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
 
   // ---- level of detail
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
-  let near2 = quality.lodNear ** 2, mid2 = quality.lodMid ** 2;
+  let near2 = quality.lodNear ** 2, mid2 = quality.lodMid ** 2, cardKeep = Math.min(1, quality.treeDensity + 0.25), card2 = quality.cardRange ** 2;
   const last = new THREE.Vector3(1e9, 0, 0);
   let timer = 0;
   function setInst(im, i, t) {
@@ -356,9 +357,9 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
       const d2 = (t.x - cx) ** 2 + (t.z - cz) ** 2;
       if (d2 < near2) { const L = levels.near[t.v]; setInst(L.trunk, nCount[t.v], t); setInst(L.leaves, nCount[t.v], t); nCount[t.v]++; }
       else if (d2 < mid2) { const L = levels.mid[t.v]; setInst(L.trunk, mCount[t.v], t); setInst(L.leaves, mCount[t.v], t); mCount[t.v]++; }
-      else { setInst(cards, fc, t); cardCell.array[fc] = usingModels ? t.v : 0; fc++; }
+      else if (t.k < cardKeep && d2 < card2) { setInst(cards, fc, t); cardCell.array[fc] = usingModels ? t.v : 0; fc++; }
     }
-    for (const t of rim) { setInst(cards, fc, t); cardCell.array[fc] = usingModels ? t.v : 0; fc++; }
+    for (const t of rim) { if (t.k > cardKeep || (t.x - cx) ** 2 + (t.z - cz) ** 2 > card2 * 4) continue; setInst(cards, fc, t); cardCell.array[fc] = usingModels ? t.v : 0; fc++; }
     SPECIES.forEach((_, i) => {
       for (const [L, n] of [[levels.near[i], nCount[i]], [levels.mid[i], mCount[i]]]) {
         L.trunk.count = L.leaves.count = n;
@@ -402,7 +403,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
   a2c(quality);
   function applyQuality(q) {
     a2c(q);
-    near2 = q.lodNear ** 2; mid2 = q.lodMid ** 2;
+    near2 = q.lodNear ** 2; mid2 = q.lodMid ** 2; cardKeep = Math.min(1, q.treeDensity + 0.25); card2 = q.cardRange ** 2;
     sizeGround(q);
     last.set(1e9, 0, 0);
   }

@@ -408,6 +408,9 @@ def conifer(S, r, lod=0, L1=None):
         a0 = r.uniform(0, 2 * math.pi)
         for k in range(n):
             a = a0 + 2 * math.pi * k / n + r.uniform(-0.3, 0.3)
+            if lod and k % 2:
+                r.random(); r.random(); r.random()
+                continue          # the middle-distance tree keeps every other limb, with bigger cards
             L = crown_r(z) * r.uniform(0.75, 1.15)
             dh = Vector((math.cos(a), math.sin(a), 0))
             b = axis(z) + dh * rad(z) * 0.6
@@ -453,24 +456,24 @@ def dead_tree(r, H, broken=False):
     th = H * (0.55 if broken else 1.0)
     seed = r.uniform(0, 50)
     pts, radii = [], []
-    n = 12
+    n = 8
     for i in range(n + 1):
         z = th * i / n
         pts.append(Vector((math.sin(z * 0.5 + seed) * 0.15, math.cos(z * 0.4 + seed) * 0.12, z - (0.3 if i == 0 else 0))))
         radii.append(0.3 * (1 - 0.85 * i / n) * (1 + 0.5 * max(0, 1 - z / 1.0) ** 2) + (0.06 if broken and i == n else 0.01))
-    tube(M, pts, radii, 9, c=1.0, cap=broken)
+    tube(M, pts, radii, 7, c=1.0, cap=broken)
 
     def branch(b, d, L, rr, depth):
-        k = 4
+        k = 3 if depth == 0 else 2
         bp = [b + d * (L * i / k) + Vector((0, 0, -0.08 * L * (i / k) ** 2)) for i in range(k + 1)]
-        tube(M, bp, [rr * (1 - 0.8 * i / k) + 0.003 for i in range(k + 1)], 5 if depth == 0 else 4, c=0.85)
-        if depth < 2:
+        tube(M, bp, [rr * (1 - 0.8 * i / k) + 0.003 for i in range(k + 1)], 5 if depth == 0 else 3, c=0.85)
+        if depth < 1 or (depth < 2 and r.random() < 0.3):
             for _ in range(3 if depth == 0 else 2):
                 t = r.uniform(0.35, 0.9)
                 d2 = (d + Vector((r.uniform(-0.8, 0.8), r.uniform(-0.8, 0.8), r.uniform(0.0, 0.6)))).normalized()
                 branch(bp[0].lerp(bp[-1], t), d2, L * r.uniform(0.35, 0.6), rr * 0.5, depth + 1)
-    for k in range(4 if broken else 9):
-        z = th * (0.35 + 0.6 * k / (4 if broken else 9))
+    for k in range(4 if broken else 7):
+        z = th * (0.35 + 0.6 * k / (4 if broken else 7))
         a = r.uniform(0, 2 * math.pi)
         d = Vector((math.cos(a), math.sin(a), r.uniform(0.4, 1.3))).normalized()
         i = min(n, int(z / th * n))

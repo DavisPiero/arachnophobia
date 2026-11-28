@@ -8,7 +8,7 @@
     "fir":    { "variants": 2, "height": [11, 14], "rBase": 0.22, "crown": 0.18, "step": 0.55, "perWhorl": [5, 6], "maxLen": 2.3, "shape": 0.95, "droop": 0.45, "lift": 0.06, "cardSize": 0.8, "cardsPerM": 3.2, "sprig": 1, "stubs": 6 }
   },
   "dead": { "variants": 2, "height": [10, 13] },
-  "lod1": { "cardScale": 1.9, "cardKeep": 0.28, "sides": 6 },
+  "lod1": { "cardScale": 2.3, "cardKeep": 0.2, "sides": 5 },
   "far": { "cellW": 384, "cellH": 1024 },
   "budget": { "gameTexture": 1024, "webpQuality": 90, "maxKB": 4096 }
 }
