@@ -1,17 +1,21 @@
 # Hand-off
 
-*Session of 2026-11-28 (overhaul, branch `claude/overhaul`, NOT merged; stopped at the usage limit).*
+*Session of 2026-11-28 (overhaul). Replaces any earlier note.*
 
-## Done (each stage committed)
-- Stage 0: `tools/views.mjs` (many camera spots in one headless run), `tools/grid.mjs`, `tools/gapcheck.mjs`; places stand on their whole footprint; level pads under places.
-- Stage 1: always-overcast grey sky, thick day fog (`Config.day.fogDensity` 0.021), mist days, shorter draw distances; hands and weapons lit by the world (`js/player/ViewLight.js`). Fixed a NaN fog bug from the new mist value.
-- Stage 2: softer ground layer edges; new creek (`js/world/Water.js`): varying width and depth, flowing water, shallows, foam, stones.
-- Stage 3: 4 tree shapes per species, denser crossed sprigs, juniper bushes, per-tree tint and lean, grass as real blades, plants bend away from you.
-- Stage 4: log-cabin shell with a stone foundation, bevelled places, rebuilt truck, webs, cocoons, egg sacs, carcasses (`js/world/Props.js`), foliage dissolves near your face.
-- Stage 5 (part): Blender shotgun and flare (`blender/generators/shotgun.py`), loaded in `ViewModel.useShotgunModel`.
+## Repo state
+- `claude/overhaul` merged into `main` and pushed (user: "push automatically when done").
+- `npm test` passes (desktop and phone). `node tests/brightness.mjs` passes (low outside 9.9 against 10: tight).
+  `node tools/gapcheck.mjs`: nothing floats. Checked headless with screenshots by day, dusk, night and inside. Not played by hand.
 
-## Not done
-- Shotgun: the barrels did not show in the hip pose screenshot. Their geometry checks out in local space; still to find out why.
-- Spiders' geometry pass, sheds/lab/tower rebuilds, rocks.
-- Stage 7: `npm test`, `node tests/brightness.mjs`, speed on low/phone, a play-through. None of these has been run on this branch.
-- STATE.md, SPEC.md, DECISIONS.md not updated yet.
+## What was built (new files)
+- `js/player/ViewLight.js`: hands and weapons lit by the world's lights each frame.
+- `js/world/Water.js`: the creek (ribbon, depth-based colour, foam, stones). `js/world/Props.js`: webs, cocoons, egg sacs, carcasses.
+- `blender/generators/shotgun.py`: shotgun and flare. `places.py`: `cabin_shell` (log walls, stone foundation), bevels on every place, new truck.
+- `trees.py`: variants with styles, crossed sprigs, bushes. `tools/views.mjs`, `tools/grid.mjs`, `tools/gapcheck.mjs`.
+- Changed: Sky.js (overcast), Weather.js (no clear days), Lighting.js and Config (fog), Terrain.js (blending, creek channel),
+  Layout.js (level pads under places), Vegetation.js (12 shapes, tint, lean, blades, bushes, bending, near-face dissolve).
+
+## Known weak spots
+- Not done: sheds, tower and lab rebuilds; rocks; spiders' geometry pass (to be shown to the user before any change).
+- Shotgun aim pose: the left sleeve hides most of the barrels.
+- Headless renders are slow (about a minute a view on high); real frame rates are unmeasured.
