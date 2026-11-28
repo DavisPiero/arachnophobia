@@ -340,6 +340,53 @@ def camp(r):
     return k
 
 
+def cabin_dressing(r):
+    """Things around the cabin, in cabin space (the cabin's centre at x = z = 0); y = 0 is the ground beside it
+    (CABIN.groundY = -0.4, so a height of 0.4 here is the cabin floor). South wall z = 6.16, door at x = 2.55."""
+    k = Kit('cabin')
+    zs = 6.16
+    # porch deck in front of the door, a step down to the ground
+    for i in range(12):
+        x = 0.6 + i * 0.32
+        k.box('planks', (x, 0.33, zs + 0.85), (0.3, 0.05, 1.7), (0, r.uniform(-0.01, 0.01), 0))
+    for x in (0.55, 2.5, 4.35):
+        k.box('planks', (x, 0.15, zs + 0.85), (0.12, 0.3, 1.7))
+    k.box('planks', (2.55, 0.12, zs + 1.95), (1.6, 0.05, 0.45))
+    k.box('planks', (2.55, 0.06, zs + 1.95), (1.5, 0.12, 0.08))
+    # a small lean-to roof over the door on two posts
+    for x in (1.55, 3.55):
+        k.box('planks', (x, 1.45, zs + 1.6), (0.12, 2.3, 0.12))
+    k.box('planks', (2.55, 2.62, zs + 1.6), (2.3, 0.12, 0.12))
+    k.box('shingles', (2.55, 2.95, zs + 0.85), (2.6, 0.05, 1.9), (-0.3, 0, 0))
+    # stovepipe through the roof, with a rain cap
+    px, pz = 3.95, -5.35
+    k.cyl('metal', (px, 3.7, pz), (px, 5.6, pz), 0.075, seg=14)
+    k.cyl('metal', (px, 5.75, pz), (px, 5.95, pz), 0.2, 0.02, seg=14)
+    k.cyl('metal', (px, 3.75, pz), (px, 3.95, pz), 0.18, 0.09, seg=14)
+    for a in range(3):
+        aa = a * 2.09
+        k.cyl('metal', (px + math.cos(aa) * 0.08, 5.6, pz + math.sin(aa) * 0.08), (px + math.cos(aa) * 0.16, 5.76, pz + math.sin(aa) * 0.16), 0.01, seg=4)
+    # a woodpile against the east wall under the eave, on two rails
+    xe = 4.66 + 0.3
+    for z in (1.0, 4.0):
+        k.box('planks', (xe, 0.05, z), (0.5, 0.1, 0.1))
+    for row in range(5):
+        for i in range(10):
+            z = 1.0 + i * 0.32 + (0.16 if row % 2 else 0)
+            if z > 4.2:
+                continue
+            k.cyl('deadbark', (xe - 0.22, 0.2 + row * 0.24, z), (xe + 0.22, 0.2 + row * 0.24, z), 0.12 + r.uniform(-0.02, 0.02), seg=8)
+    # a rain barrel at the south-west corner, a chopping block with split wood
+    k.cyl('planks', (-4.95, 0, 5.9), (-4.95, 1.0, 5.9), 0.38, 0.33, seg=18)
+    for y in (0.15, 0.8):
+        k.cyl('rust', (-4.95, y, 5.9), (-4.95, y + 0.05, 5.9), 0.39 - y * 0.05, seg=18)
+    k.cyl('deadbark', (-2.2, 0, 8.2), (-2.2, 0.5, 8.2), 0.32, seg=14)
+    for i in range(5):
+        a = r.uniform(0, 6.28)
+        k.box('planks', (-2.2 + math.cos(a) * 0.8, 0.06, 8.2 + math.sin(a) * 0.8), (0.1, 0.12, 0.45), (0, a, 0))
+    return k
+
+
 def build(P):
     C.reset_scene()
     r = C.rng(P.get('seed', 5))
@@ -354,6 +401,7 @@ def build(P):
         den(f'den_{i}', r).build(out)
     breach(r).build(out)
     camp(r).build(out)
+    cabin_dressing(r).build(out)
     C.export_glb(out, 'places')
     tris = sum(len(o.data.polygons) for o in out) * 2
     return [f'{len(out)} meshes, about {tris} triangles']

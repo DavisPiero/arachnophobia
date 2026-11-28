@@ -7,7 +7,7 @@
 //
 //   buildPlaces({ env, obstacles, weather }) -> { group, update(time), useModels(models) }
 import * as THREE from 'three';
-import { PLACES, LANDMARKS, CRATER } from './Layout.js';
+import { PLACES, LANDMARKS, CRATER, CABIN } from './Layout.js';
 import { groundHeight, creekCenter } from './Terrain.js';
 import { tex } from './TexLoader.js';
 import * as T from './Textures.js';
@@ -64,6 +64,7 @@ function placements() {
   PLACES.dens.forEach((d, i) => L.push([`den_${i}`, d.x, d.z, d.rot, 0.3]));
   L.push(['breach', PLACES.breach.x, PLACES.breach.z, PLACES.breach.rot, 0.5]);
   L.push(['camp', PLACES.camp.x, PLACES.camp.z, PLACES.camp.rot, 0.0]);
+  L.push(['cabin', 0, 0, 0, 0]);   // the porch, stovepipe, woodpile, barrel (in cabin space)
   return L;
 }
 
@@ -87,6 +88,7 @@ export function buildPlaces({ env, obstacles, weather }) {
     den_0: { circles: [[0, 0, 2.2]] }, den_1: { circles: [[0, 0, 2.2]] },
     breach: { circles: [[-3, -1, 2.2], [3, -1, 2.2]] },
     camp: { walls: [[-2.8, -2.2, -2.8, 0.2, 1.0]] },
+    cabin: { walls: [[4.96, 0.9, 4.96, 4.3, 0.3]], circles: [[-4.95, 5.9, 0.42], [-2.2, 8.2, 0.35]] },
   };
   const roofs = [];
   for (const [name, x, z, rot] of placements()) {
@@ -163,7 +165,7 @@ export function buildPlaces({ env, obstacles, weather }) {
       }
       if (!g.children.length) continue;
       // stand it on the lowest corner of its footprint so nothing floats
-      const y = Math.min(groundHeight(x, z), groundHeight(x + 1.5, z + 1.5), groundHeight(x - 1.5, z - 1.5), groundHeight(x + 1.5, z - 1.5), groundHeight(x - 1.5, z + 1.5));
+      const y = name === 'cabin' ? CABIN.groundY : Math.min(groundHeight(x, z), groundHeight(x + 1.5, z + 1.5), groundHeight(x - 1.5, z - 1.5), groundHeight(x + 1.5, z - 1.5), groundHeight(x - 1.5, z + 1.5));
       g.position.set(x, y - sink, z);
       g.rotation.y = rot;
       group.add(g);

@@ -125,8 +125,8 @@ export const PATHS = [
   { w: 1.0, pts: [[3.5, 16], [-6, 24], [-20, 40], [-32, 56]] },                                // → hunter's camp
   { w: 1.0, pts: [[-6, 24], [-12, 12], [-12, 9]] },                                            // → old shed
   { w: 3.4, pts: [[30, 150], [26, 120], [24, 98], [18, 70], [14, 46], [8, 30]] },             // the old road, from the south
-  { w: 1.0, pts: [[8, -10], [10, -40], [6, -70], [8, -100], [8, -112]] },                      // north track to the lab
-  { w: 0.9, pts: [[10, -40], [40, -60], [70, -78], [82, -90]] },                               // → watchtower
+  { w: 1.0, pts: [[16, -12], [13, -40], [6, -70], [8, -100], [8, -112]] },                     // north track to the lab
+  { w: 0.9, pts: [[13, -40], [40, -60], [70, -78], [82, -90]] },                               // → watchtower
 ];
 
 export function terrainHeight(x, z) {

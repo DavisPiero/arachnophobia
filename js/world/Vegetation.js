@@ -106,6 +106,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     if (Math.abs(x - creekCenter(z)) < 2.6) return 0;
     if (nearPlace(x, z)) return 0;
     if (avoid(x, z)) return 0;                                              // spider routes, fallen logs
+    { const p = pathDistance(x, z); if (p.d * p.w < (p.w > 3 ? 4.5 : 2.8)) return 0; }   // paths and the road stay open
     if (r < 45) {
       if (inClearing(x, z)) return 0;
       if (x > 29 && x < 35.5 && Math.abs(z) < 30) return 0;                 // the dead tree line itself
@@ -116,8 +117,6 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     const dc = Math.hypot(x - CRATER.x, z - CRATER.z);
     if (dc > CRATER.radius - 12) return 0;                                  // the scree and the cliffs
     if (slopeAt(x, z) > 0.3) return 0;
-    const p = pathDistance(x, z);
-    if (p.d * p.w < (p.w > 3 ? 4.5 : 2.8)) return 0;              // paths and the road stay open
     const s = terrain.splatAt(x, z);
     if (s.A[1] > 0.5) return 0.04;                                          // glades and meadows
     const patch = vnoise(x * 0.025 + 3, z * 0.025 - 1);
@@ -324,7 +323,7 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     return g;
   })();
   const grassFade = { value: new THREE.Vector2(20, 28) }, fernFade = { value: new THREE.Vector2(25, 34) };
-  const grassMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(0.85, 0.9, 0.75), envMap: env, envMapIntensity: 0.15 }), { wind: 0.09, fade: grassFade, translucent: 0.5 });
+  const grassMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(1.5, 1.45, 1.05), envMap: env, envMapIntensity: 0.15 }), { wind: 0.09, fade: grassFade, translucent: 0.5 });
   const fernMat = foliage(new THREE.MeshStandardMaterial({ map: fol, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.6, color: new THREE.Color(0.9, 0.95, 0.85), envMap: env, envMapIntensity: 0.15 }), { wind: 0.08, fade: fernFade, translucent: 0.5 });
   const grassIM = new THREE.InstancedMesh(grassGeo, grassMat, 1), fernIM = new THREE.InstancedMesh(fernGeo, fernMat, 1);
   for (const im of [grassIM, fernIM]) { im.frustumCulled = false; im.receiveShadow = true; group.add(im); }
@@ -398,7 +397,11 @@ export function buildVegetation({ quality, env, terrain, obstacles, fallback, av
     }
   }
 
+  // soft cut-out edges where there is multisampling (medium and up)
+  function a2c(q) { for (const m of [leafMat, grassMat, fernMat, cardMat, cards.material]) { const on = (q.msaa || 0) > 0; if (m.alphaToCoverage !== on) { m.alphaToCoverage = on; m.needsUpdate = true; } } }
+  a2c(quality);
   function applyQuality(q) {
+    a2c(q);
     near2 = q.lodNear ** 2; mid2 = q.lodMid ** 2;
     sizeGround(q);
     last.set(1e9, 0, 0);
