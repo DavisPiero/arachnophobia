@@ -18,7 +18,7 @@ export const VIEWS = {
   forest:  { x: 6, z: -24, yaw: 0.3, pitch: 0.05, phase: 'day', t: 120 },
   meadow:  { x: 20, z: -4, yaw: -1.4, pitch: 0.0, phase: 'day', t: 120 },
   creek:   { x: -14, z: 4, yaw: 0.2, pitch: -0.25, phase: 'day', t: 120 },
-  ground:  { x: 10, z: 20, yaw: 2.4, pitch: -0.6, phase: 'day', t: 120 },
+  ground:  { x: -2, z: 22, yaw: 2.6, pitch: -0.45, phase: 'day', t: 120 },
   far:     { x: 4, z: -40, yaw: -0.4, pitch: 0.12, phase: 'day', t: 120 },
   tower:   { x: 70, z: -76, yaw: 0.6, pitch: 0.15, phase: 'day', t: 120 },
   shed:    { x: -4, z: 18, yaw: 1.2, pitch: 0.0, phase: 'day', t: 120 },

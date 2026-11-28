@@ -24,11 +24,22 @@ export function creekCenter(z) {
   return CREEK_X + Math.sin(z * 0.07) * 0.8 + Math.sin(z * 0.19 + 1) * 0.3
     + Math.sin(z * 0.021) * 6 * smooth(30, 90, -z) + south * (PLACES.pond.x - CREEK_X) * 0.7;
 }
+/** Half the creek channel's width at z (overhaul: it widens and narrows instead of one even ditch). */
+export function creekHalf(z) {
+  return 1.7 + 0.55 * Math.sin(z * 0.047 + 1.1) + 0.3 * Math.sin(z * 0.153 - 0.6) + 0.15 * Math.sin(z * 0.41);
+}
+/** How deep the water stands over the bed's middle. */
+export const CREEK_DEPTH = 0.42;
 export function creekCarve(x, z) {
-  const d = Math.abs(x - creekCenter(z));
+  const d = Math.abs(x - creekCenter(z)), w = creekHalf(z);
   const inPond = z > PLACES.pond.z - PLACES.pond.r - 2;      // the creek ends in the pond
   if (z > PLACES.pond.z) return 0;
-  return -0.5 * (1 - smooth(0.8, 2.4, d)) * (inPond ? 1 - smooth(PLACES.pond.z - PLACES.pond.r - 2, PLACES.pond.z, z) : 1);
+  // a rounded bed, a steeper cut bank on the outside of each bend, and a soft lip where the grass starts
+  const side = Math.sign(x - creekCenter(z)) * Math.sign(Math.cos(z * 0.07));
+  const bank = w * (side > 0 ? 1.0 : 1.25);
+  const bed = 1 - smooth(w * 0.15, bank + 0.9, d);
+  const depth = -0.72 * bed * bed * (3 - 2 * bed) - 0.06 * (1 - smooth(bank + 0.6, bank + 2.2, d));
+  return depth * (inPond ? 1 - smooth(PLACES.pond.z - PLACES.pond.r - 2, PLACES.pond.z, z) : 1);
 }
 /** Ground height outside, creek bed included (what you walk on). */
 export function groundHeight(x, z) { return terrainHeight(x, z) + creekCarve(x, z); }
@@ -134,7 +145,11 @@ function terrainMaterial(env, quality, U) {
         }
       `)
       .replace('#include <map_fragment>', `
-        vec2 sUV = (vTW.xz - uSplatRect.xy) / uSplatRect.zw;
+        // the painted map is read through a small wobble, so the edges between layers wander like real ground
+        // instead of following the map's texels in straight runs (overhaul: "clear splits between tiles")
+        vec2 wob = (vec2(tNoise(vTW.xz * 0.55), tNoise(vTW.xz * 0.55 + 7.3)) - 0.5) * 1.1
+                 + (vec2(tNoise(vTW.xz * 2.1 + 3.1), tNoise(vTW.xz * 2.1 - 4.7)) - 0.5) * 0.35;
+        vec2 sUV = (vTW.xz + wob - uSplatRect.xy) / uSplatRect.zw;
         vec4 sA = texture2D(tSplatA, sUV), sB = texture2D(tSplatB, sUV);
         vec3 N0 = normalize(vTN);
         float slope = 1.0 - N0.y;
@@ -142,8 +157,13 @@ function terrainMaterial(env, quality, U) {
         #ifdef TERRAIN_CHEAP
           // low: the forest floor, the strongest painted layer, and rock seen from one side
           float sw[6]; sw[0] = sA.r; sw[1] = sA.g; sw[2] = sA.b; sw[3] = sA.a; sw[4] = sB.r; sw[5] = sB.g;
-          int bi = 0; float bv = sw[0];
-          for (int i = 1; i < 6; i++) if (sw[i] > bv) { bv = sw[i]; bi = i; }
+          // the two strongest painted layers, blended by weight and the scans' heights (low used to take only the
+          // strongest one, which drew a hard line wherever two layers met)
+          int bi = 0, bj = -1; float bv = sw[0], bv2 = 0.0;
+          for (int i = 1; i < 6; i++) {
+            if (sw[i] > bv) { bv2 = bv; bj = bi; bv = sw[i]; bi = i; }
+            else if (sw[i] > bv2) { bv2 = sw[i]; bj = i; }
+          }
           int bl = bi < 4 ? bi + 1 : bi + 2;
           vec3 tc = vec3(0.0), tn = vec3(0.0), tm = vec3(0.0); float wsum = 0.0;
           float mixK = 0.0;
@@ -154,6 +174,12 @@ function terrainMaterial(env, quality, U) {
             vec3 c1, n1, m1; tLayer(bl, vTW.xz, mixK, c1, n1, m1);
             float w1 = bv + m1.b * 0.2;
             tc += c1 * w1; tn += vec3(n1.x, 0.0, n1.y) * w1; tm += m1 * w1; wsum += w1;
+          }
+          if (bj >= 0 && bv2 > 0.05) {
+            int bl2 = bj < 4 ? bj + 1 : bj + 2;
+            vec3 c2, n2, m2; tLayer(bl2, vTW.xz, mixK, c2, n2, m2);
+            float w2 = bv2 + m2.b * 0.2;
+            tc += c2 * w2; tn += vec3(n2.x, 0.0, n2.y) * w2; tm += m2 * w2; wsum += w2;
           }
           if (rockW > 0.02) {
             vec3 cr, nr, mr;
@@ -193,7 +219,7 @@ function terrainMaterial(env, quality, U) {
         }
         for (int L = 0; L < 8; L++) {
           if (lw[L] <= 0.0) continue;
-          float hw = max(lm[L].b + lw[L] - hmax + 0.25, 0.0);
+          float hw = max(lm[L].b + lw[L] - hmax + 0.42, 0.0);   // a wider window: softer edges between layers
           tc += lc[L] * hw; tn += ln[L] * hw; tm += lm[L] * hw; wsum += hw;
         }
         #endif
