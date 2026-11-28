@@ -129,7 +129,23 @@ export const PATHS = [
   { w: 0.9, pts: [[13, -40], [40, -60], [70, -78], [82, -90]] },                               // → watchtower
 ];
 
+// Level pads under the places that stand on the ground (overhaul): within r the ground is flat at the height of the
+// place's middle, then blends back over 7 m. Without them a shed on a slope floats on one side.
+const PADS = [
+  ...PLACES.sheds.map((s) => [s.x, s.z, 5]),
+  [PLACES.truck.x, PLACES.truck.z, 6], [PLACES.camp.x, PLACES.camp.z, 6], [PLACES.tower.x, PLACES.tower.z, 5],
+];
 export function terrainHeight(x, z) {
+  let h = rawHeight(x, z);
+  for (const [px, pz, r] of PADS) {
+    const d = Math.hypot(x - px, z - pz);
+    if (d > r + 7) continue;
+    const k = 1 - smooth(r, r + 7, d);
+    h += (rawHeight(px, pz) - h) * k;
+  }
+  return h;
+}
+function rawHeight(x, z) {
   const r = Math.hypot(x, z);
   const nearFade = smooth(8, 12.5, r); // 0 at the cabin, 1 from 12.5 m out
   let h = 0;

@@ -122,3 +122,13 @@ Older decisions (2026-11-07 to 11-09) are in DECISIONS-archive.md.
 - 2026-11-28 — No screen-space ambient occlusion on ultra: it would turn the alpha-cut foliage cards into solid shadows. Baked AO in vertex colours and textures instead.
 - 2026-11-28 — The flashlight gets a reflector pattern (light cookie) from high up, which fixes the blown-out white disc; lower levels keep the plain beam.
 - 2026-11-28 — Low's exposure 1.32 → 1.25: on low a spider standing in the dark outside read 10.1–10.4 against a limit of 10. Meadow grass is as dark as before at night and brighter only by day.
+- 2026-11-28 — Overhaul: the sky by day is always overcast grey, never blue (user). Days are overcast, mist or drizzle; nights rain as before.
+- 2026-11-28 — Day fog thick again (0.021, half gone at ~40 m, gone by ~100 m); draw distances cut to where fog already hides things (user: fog should hide the far world).
+- 2026-11-28 — Hands and weapons take the world's light each frame (ViewLight.js: sky, sun or moon, the 4 nearest lamps, flashlight spill, sky reflections) instead of two fixed lights (user: stuck lighting).
+- 2026-11-28 — Creek rebuilt as its own water ribbon wider than the channel, so the shoreline follows the ground instead of a straight mesh edge.
+- 2026-11-28 — Trees: 4 shapes per species (plain, lean, one-sided, broken top), crossed smaller sprigs, per-tree tint and lean. trees.glb grew to ~7.6 MB (guess: acceptable; phones load it too).
+- 2026-11-28 — Grass is blade geometry, no texture; darker at night than by day so the outside darkness check holds (low reads 9.9 against 10: tight).
+- 2026-11-28 — Plants and low branches bend away from you (shader push from where you are and where you were a moment ago). Visual only, no collision.
+- 2026-11-28 — The cabin's outside is a log shell from Blender over the code walls (logs, crossing corners, framed gaps, stone foundation); gameplay walls, holes and colliders stay in Cabin.js.
+- 2026-11-28 — Decoration only: webs between trunks, wrapped bundles, egg sacs and carcasses, mostly near the dens (Props.js). Guess at numbers and places.
+- 2026-11-28 — Shotgun and flare now from Blender (shotgun.py); steel is not lifted by viewAlbedo (it shone like copper).

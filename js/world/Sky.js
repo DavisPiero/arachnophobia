@@ -1,9 +1,9 @@
 // The sky (visual pass): one function, skyColor(dir), shared by the dome you see and the reflections every
 // material picks up (an equirectangular render target the renderer turns into a PMREM). So when the sun goes down the
 // sky, the fog at the horizon and the shine on wet ground all go orange together.
-//  - day: a blue-to-pale gradient, a sun disk and its glow, drifting clouds lit from the sun's side
+//  - day: always overcast, a grey lid of rolling cloud, the sun only a brighter patch (user, 2026-11-28)
 //  - sunset and sunrise: the horizon warms toward the sun, the zenith deepens
-//  - overcast (uCloud -> 1): a grey lid, the sun only a bright patch
+//  - drizzle and rain (uCloud -> 1): a heavier, darker lid
 //  - night: the old dark palette (the game's darkness is tuned to it) and a cloud-hidden moon
 // The horizon colour is the fog colour (uHorizon), so the land fades into the sky without a seam.
 import * as THREE from 'three';
@@ -37,28 +37,26 @@ const SKY_GLSL = /* glsl */`
     night = mix(night, vec3(0.006, 0.008, 0.011), smoothstep(0.02, -0.05, e));
     float m = max(dot(dir, uMoonDir), 0.0);
     night += vec3(0.05, 0.06, 0.08) * pow(m, 10.0) + vec3(0.02, 0.025, 0.03) * pow(m, 3.0);
-    // --- day: clear gradient, warmed toward the sun near the horizon at dawn and dusk
-    vec3 zen = mix(vec3(0.07, 0.15, 0.36), vec3(0.05, 0.06, 0.14), uWarm);
-    vec3 hor = mix(vec3(0.5, 0.58, 0.66), vec3(0.95, 0.5, 0.25), uWarm * pow(max(dot(normalize(dir.xz + 1e-4), normalize(uSunDir.xz + 1e-4)), 0.0) * 0.5 + 0.5, 2.0));
-    vec3 clear = mix(hor, zen, pow(smoothstep(-0.02, 0.85, e), 0.6));
-    clear += uSunCol * (pow(mu, 6.0) * 0.12 + pow(mu, 48.0) * 0.5) * (1.0 - uCloud * 0.7);
-    vec3 grey = mix(vec3(0.34, 0.36, 0.38), vec3(0.22, 0.24, 0.27), smoothstep(0.0, 0.9, e)) * mix(1.0, 0.75, uWarm);
-    grey += uSunCol * pow(mu, 5.0) * 0.12;
-    vec3 day = mix(clear, grey, smoothstep(0.55, 1.0, uCloud));
-    // clouds on a dome above, drifting
+    // --- day: always overcast (user, 2026-11-28: grey and overcast, never blue). A low lid of cloud: paler toward the
+    // horizon, where it meets the fog, darker overhead, with slow rolls of darker cloud and thin paler breaks. The sun
+    // is only a brighter patch behind it; dusk and dawn warm the lid near the horizon on the sun's side.
+    float side = pow(max(dot(normalize(dir.xz + 1e-4), normalize(uSunDir.xz + 1e-4)), 0.0), 3.0);
+    vec3 day = mix(vec3(0.40, 0.42, 0.44), vec3(0.23, 0.245, 0.26), smoothstep(0.0, 0.75, e)) * mix(1.0, 0.7, uWarm);
+    day = mix(day, day * vec3(1.35, 0.95, 0.72), uWarm * side * (1.0 - smoothstep(0.0, 0.35, e)) * 0.7);
+    day += uSunCol * (pow(mu, 4.0) * 0.07 + pow(mu, 22.0) * 0.12) * (1.0 - 0.5 * smoothstep(0.85, 1.0, uCloud));
+    day *= mix(1.0, 0.78, smoothstep(0.85, 1.0, uCloud));     // drizzle and rain: a heavier, darker lid
     if (e > -0.02) {
-      vec2 p = dir.xz / (e + 0.12) * 1.3 + vec2(uTime * 0.004, uTime * 0.0016);
-      float n = sFbm(p * 1.4);
-      float cover = mix(0.72, 0.2, uCloud);
+      vec2 p = dir.xz / (e + 0.1) * 0.9 + vec2(uTime * 0.006, uTime * 0.0024);
+      float n = sFbm(p * 1.1);
+      float n2 = sFbm(p * 3.4 + 5.1);
+      float lit = clamp(0.5 + (sFbm(p * 1.1 + uSunDir.xz * 0.08) - n) * 4.0, 0.0, 1.0);
+      float shade = mix(0.74, 1.12, smoothstep(0.25, 0.8, n)) * mix(0.93, 1.06, n2) * mix(0.96, 1.04, lit);
+      day *= mix(1.0, shade, smoothstep(0.0, 0.3, e));
+      float cover = mix(0.72, 0.2, uCloud);                   // the night's cloud cover, as it always was (the darkness checks)
       float c = smoothstep(cover, cover + 0.25, n) * smoothstep(-0.02, 0.18, e);
-      float lit = clamp(0.5 + (sFbm(p * 1.4 + uSunDir.xz * 0.08) - n) * 4.0, 0.0, 1.0);
-      vec3 cloudDay = mix(vec3(0.3, 0.32, 0.35), vec3(0.8, 0.8, 0.78), lit) * mix(vec3(1.0), uSunCol * 0.9 + 0.1, uWarm * 0.8);
-      cloudDay += uSunCol * pow(mu, 8.0) * 0.6 * (1.0 - c * 0.5);
-      day = mix(day, cloudDay * mix(1.0, 0.7, uCloud), c * 0.9);
       vec3 cloudNight = vec3(0.012, 0.014, 0.019) + vec3(0.03, 0.035, 0.045) * pow(m, 4.0) * lit;
       night = mix(night, cloudNight, c * 0.8);
     }
-    if (disk) day += uSunCol * smoothstep(0.99955, 0.9998, mu) * 12.0 * (1.0 - smoothstep(0.5, 0.9, uCloud));
     vec3 col = mix(night, day, uDay);
     // meet the fog at the horizon, and under it
     // (the reflections keep the old night's brighter horizon band: guns and wet wood at night are tuned to it)

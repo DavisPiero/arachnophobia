@@ -43,6 +43,7 @@ The main menu offers **Survival** and **Waves** (`Config.modes`).
   - **North**: dense pines close to the wall. Short sightlines; spiders appear late.
   - **East**: misty clearing, long sightline to a dead tree line. You see things coming from far away.
   - **West**: slope down to a creek, fallen logs, an old shed used as cover.
+- By day (Survival): always overcast and grey, never blue, with thick fog that swallows the far forest by ~100 m (user's call, 2026-11-28).
 - Night, rain, wind, distant thunder. Cold blue moonlight and fog outside. On desktop the fog is denser, so the forest
   darkens sooner with distance; phones keep the lighter fog (they were already too dark).
 

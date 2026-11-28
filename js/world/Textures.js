@@ -20,6 +20,7 @@ export function initTextures(renderer, quality) {
 
 /** Replace a cached texture (Lighting puts the live sky reflections in place of the painted night one). */
 export function setCached(key, value) { cache.set(key, value); }
+export function getCached(key) { return cache.get(key); }
 
 function cached(key, make) {
   if (!cache.has(key)) cache.set(key, make());

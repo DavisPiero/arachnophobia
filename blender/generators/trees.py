@@ -344,8 +344,13 @@ def conifer(S, r, lod=0, L1=None):
     seed = Vector((r.uniform(-99, 99), r.uniform(-99, 99), 0))
     trunk, leaves = MeshData(), MeshData()
 
+    style = S.get('style', 'plain')
+    la = r.uniform(0, 2 * math.pi)                     # which way it leans, or which side is bare
+    lean = Vector((math.cos(la), math.sin(la), 0)) * (H * 0.07 if style == 'lean' else H * 0.012)
+
     def axis(z):
-        return Vector((noise.noise(seed + Vector((0, 0, z * 0.08))) * 0.25 * z / H, noise.noise(seed + Vector((5, 0, z * 0.08))) * 0.25 * z / H, z))
+        base = Vector((noise.noise(seed + Vector((0, 0, z * 0.08))) * 0.25 * z / H, noise.noise(seed + Vector((5, 0, z * 0.08))) * 0.25 * z / H, z))
+        return base + lean * (max(0.0, z) / H) ** 1.6
 
     def rad(z):
         t = z / H
@@ -375,11 +380,11 @@ def conifer(S, r, lod=0, L1=None):
     keep = L1['cardKeep'] if lod else 1.0
     cell = S['sprig']
     u0, v0 = CELL_UV[cell]
-    top = H * 0.985
+    top = H * (0.8 if style == 'brokentop' else 0.985)
     z = y0
     crown_r = lambda zz: S['maxLen'] * max(0.0, 1 - (zz - y0) / (top - y0)) ** S['shape'] + 0.35
 
-    def card(p, d, size, roll, ao):
+    def card(p, d, size, roll, ao, cross=False):
         # a sprig card centred on p, its twig along d, slightly bent down along its length
         s, t = frame(d)
         side = (s * math.cos(roll) + t * math.sin(roll))
@@ -401,6 +406,18 @@ def conifer(S, r, lod=0, L1=None):
                 ids.append(leaves.vert(q, (u0 + 0.5 * (0.02 + 0.96 * u), v0 + 0.5 * (0.5 + sg * 0.48)), n, ao))
         leaves.f.append((ids[0], ids[1], ids[3], ids[2]))
         leaves.f.append((ids[2], ids[3], ids[5], ids[4]))
+        if cross:
+            # a second, narrower card across the first: a sprig has depth from every side (overhaul: the old
+            # single cards read as flat paper sheets up close)
+            ids = []
+            for k in range(3):
+                u = k / 2
+                c = a0 + d * size * u - Vector((0, 0, 0.12 * size * u * u))
+                for sg in (-1, 1):
+                    q = c + flat * sg * size * 0.34
+                    ids.append(leaves.vert(q, (u0 + 0.5 * (0.02 + 0.96 * u), v0 + 0.5 * (0.5 + sg * 0.48)), n, ao * 0.9))
+            leaves.f.append((ids[0], ids[1], ids[3], ids[2]))
+            leaves.f.append((ids[2], ids[3], ids[5], ids[4]))
 
     while z < top - 0.4:
         t = (z - y0) / (top - y0)
@@ -412,6 +429,8 @@ def conifer(S, r, lod=0, L1=None):
                 r.random(); r.random(); r.random()
                 continue          # the middle-distance tree keeps every other limb, with bigger cards
             L = crown_r(z) * r.uniform(0.75, 1.15)
+            if style == 'onesided' and math.cos(a - la) > 0.2:
+                L *= 0.4                                   # the bare, shaded side
             dh = Vector((math.cos(a), math.sin(a), 0))
             b = axis(z) + dh * rad(z) * 0.6
             droop = S['droop'] * r.uniform(0.6, 1.4)
@@ -431,12 +450,15 @@ def conifer(S, r, lod=0, L1=None):
                 sideways = r.choice((-1, 1)) * r.uniform(0.3, 0.8)
                 dd = (dd + Vector((-dd.y, dd.x, 0)) * sideways).normalized()
                 ao = 0.35 + 0.65 * min(1, u * 1.1) * (0.55 + 0.45 * t)
-                card(p, dd, cs * r.uniform(0.8, 1.15) * (0.75 + 0.25 * min(1, L / 2)), r.uniform(-0.6, 0.6), ao)
+                card(p, dd, cs * r.uniform(0.8, 1.15) * (0.75 + 0.25 * min(1, L / 2)), r.uniform(-0.9, 0.9), ao, cross=(lod == 0))
             # tip card along the limb
-            card(limb[4], (limb[4] - limb[3]).normalized(), cs, r.uniform(-0.3, 0.3), 1.0)
+            card(limb[4], (limb[4] - limb[3]).normalized(), cs, r.uniform(-0.3, 0.3), 1.0, cross=(lod == 0))
         z += S['step'] * r.uniform(0.8, 1.2)
+    if style == 'brokentop':
+        b = axis(top)
+        tube(trunk, [b, b + Vector((0.15, 0.05, 1.1)), b + Vector((0.05, 0.2, 1.9))], [rad(top), rad(top) * 0.6, 0.01], 5, c=0.6)
     # leader: upright cards at the top
-    for k in range(3 if lod == 0 else 2):
+    for k in range(0 if style == 'brokentop' else (3 if lod == 0 else 2)):
         a = k * math.pi / 3 + r.random()
         b = axis(top - 1.3)
         d = Vector((0.1 * math.cos(a), 0.1 * math.sin(a), 1)).normalized()
@@ -507,6 +529,55 @@ def log(r):
     return M
 
 
+STYLES = ['plain', 'lean', 'onesided', 'brokentop', 'plain', 'lean']
+
+
+def variant(S, r, i):
+    """Each variant of a species gets its own proportions and a character, so no two read alike (overhaul)."""
+    V = dict(S)
+    f = r.uniform(0.85, 1.15)
+    V['height'] = [h * f for h in S['height']]
+    V['maxLen'] = S['maxLen'] * r.uniform(0.8, 1.2)
+    V['droop'] = S['droop'] * r.uniform(0.7, 1.35)
+    V['shape'] = S['shape'] * r.uniform(0.85, 1.2)
+    V['crown'] = min(0.6, max(0.04, S['crown'] + r.uniform(-0.05, 0.1)))
+    V['step'] = S['step'] * r.uniform(0.85, 1.2)
+    V['style'] = STYLES[i % len(STYLES)]
+    return V
+
+
+def bush(r, B):
+    """A low juniper: a few woody stems and a dome of short spruce sprigs (ground cover you brush through)."""
+    stems, leaves = MeshData(), MeshData()
+    u0, v0 = CELL_UV[1]
+    R = r.uniform(*B['radius']); Hh = r.uniform(*B['height'])
+    for k in range(r.randint(5, 8)):
+        a = r.uniform(0, 2 * math.pi)
+        d = Vector((math.cos(a) * r.uniform(0.5, 1.0), math.sin(a) * r.uniform(0.5, 1.0), r.uniform(0.6, 1.2))).normalized()
+        L = r.uniform(0.6, 1.0) * max(R, Hh)
+        pts = [d * (L * i / 3) + Vector((0, 0, -0.08)) for i in range(4)]
+        tube(stems, pts, [0.035, 0.025, 0.012, 0.003], 4, c=0.5)
+    n = int(B['sprigs'] * R)
+    for k in range(n):
+        # a point on a squashed dome, the sprig pointing outward and a little up
+        a = r.uniform(0, 2 * math.pi); el = math.asin(r.uniform(0.0, 0.98))
+        out = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
+        p = Vector((out.x * R, out.y * R, out.z * Hh)) * r.uniform(0.55, 1.0)
+        d = (out + Vector((r.uniform(-0.4, 0.4), r.uniform(-0.4, 0.4), 0.25))).normalized()
+        size = r.uniform(0.32, 0.5)
+        s_, t_ = frame(d)
+        for side in (s_, t_):
+            ids = []
+            for kk in range(3):
+                u = kk / 2
+                c = p - d * size * 0.3 + d * size * u
+                for sg in (-1, 1):
+                    ids.append(leaves.vert(c + side * sg * size * 0.4, (u0 + 0.5 * (0.02 + 0.96 * u), v0 + 0.5 * (0.5 + sg * 0.48)),
+                                           (out * 0.8 + UP * 0.5).normalized(), 0.45 + 0.55 * (p.z / Hh)))
+            leaves.f.append((ids[0], ids[1], ids[3], ids[2])); leaves.f.append((ids[2], ids[3], ids[5], ids[4]))
+    return stems, leaves
+
+
 def build_cards(P, items, color_img):
     """Render each conifer from the side into a row of cells (far trees)."""
     cw, ch = P['far']['cellW'], P['far']['cellH']
@@ -528,7 +599,7 @@ def build_cards(P, items, color_img):
     tmp = os.path.join(C.BUILD_DIR, 'treecards_raw.png')
     render_to(tmp)
     img = bleed(tmp, [(os.path.join(TEX_OUT, 'treecards_c_1k.png'), cw * n)])
-    return {'cells': n, 'heights': [h for _, _, h in items], 'cardHeight': hmax}
+    return {'cells': n, 'heights': [h for _, _, h in items], 'cardHeight': hmax, 'cellW': cw, 'cellH': ch}
 
 
 def build(P):
@@ -540,15 +611,21 @@ def build(P):
     L1 = P['lod1']
     for sp, S in P['species'].items():
         for i in range(S['variants']):
+            V = variant(S, r, i)
             state = r.getstate()
-            tr, lv, H = conifer(S, r, 0, L1)
+            tr, lv, H = conifer(V, r, 0, L1)
             r.setstate(state)
-            tr1, lv1, _ = conifer(S, r, 1, L1)
+            tr1, lv1, _ = conifer(V, r, 1, L1)
             o_tr, o_lv = tr.object(f'{sp}_{i}_trunk'), lv.object(f'{sp}_{i}_leaves')
             o_tr1, o_lv1 = tr1.object(f'{sp}_{i}_trunk_lod1'), lv1.object(f'{sp}_{i}_leaves_lod1')
             out += [o_tr, o_lv, o_tr1, o_lv1]
             card_src.append((o_tr, o_lv, H))
-            report.append(f'{sp}_{i}: {H:.1f} m, {len(lv.f) * 2} foliage tris, lod1 {len(lv1.f) * 2}')
+            report.append(f"{sp}_{i} ({V['style']}): {H:.1f} m, {len(lv.f) * 2} foliage tris, lod1 {len(lv1.f) * 2}")
+    B = P.get('bush', {'variants': 0})
+    for i in range(B['variants']):
+        st, lv = bush(r, B)
+        out += [st.object(f'bush_{i}_stems'), lv.object(f'bush_{i}_leaves')]
+        report.append(f'bush_{i}: {len(lv.f) * 2} foliage tris')
     D = P['dead']
     for i in range(D['variants']):
         out.append(dead_tree(r, r.uniform(*D['height'])).object(f'dead_{i}'))

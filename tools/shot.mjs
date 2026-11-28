@@ -4,7 +4,7 @@
 // Prints console errors from the page. Exit code 1 if any page error happened.
 import { chromium } from 'playwright';
 import { watchdog } from './watchdog.mjs';
-const dog = watchdog(120, 'shot');
+const dog = watchdog(240, 'shot');
 import { startServer } from './serve.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,7 +35,7 @@ if (evalArg) {
   await page.waitForTimeout(500);
 }
 fs.mkdirSync(path.dirname(out), { recursive: true });
-await page.screenshot({ path: out });
+await page.screenshot({ path: out, timeout: 90000, animations: "disabled", caret: "hide" });
 console.log('saved', out);
 await browser.close();
 server.close();

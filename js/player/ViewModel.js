@@ -182,6 +182,9 @@ export class ViewModel {
     this.flareStick.add(mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.24, 10), red, 0, 0, -0.06, Math.PI / 2));
     this.flareStick.add(mesh(new THREE.CylinderGeometry(0.0145, 0.0145, 0.03, 10), cap, 0, 0, -0.19, Math.PI / 2));
     this.flare.add(this.flareStick);
+    // mark the code-made shotgun and flare so the Blender ones can replace them (arms are added later)
+    for (const g of [this.shotgun, this.barrels, this.flareStick]) for (const c of g.children) c.userData.fb = true;
+    this.sgMats = { blued, wood: sgWood, brass, red, cap };
     const round = mesh(new THREE.CylinderGeometry(0.0062, 0.0062, 0.064, 8), brass, 0, 0, -0.032, Math.PI / 2);
     this.setParts({
       body, lever: new THREE.Group().add(lever, leverBar), hammer: new THREE.Group().add(hammer),
@@ -192,7 +195,8 @@ export class ViewModel {
 
   /** Swap in the Blender models. Any family that fails keeps its fallback. */
   async loadAssets(quality) {
-    const [rifle, hands, axe, rp, hp] = await Promise.all([loadModel('rifle', quality), loadModel('hands', quality), loadModel('axe', quality), loadParams('rifle'), loadParams('hands')]);
+    const [rifle, hands, axe, rp, hp, sg] = await Promise.all([loadModel('rifle', quality), loadModel('hands', quality), loadModel('axe', quality), loadParams('rifle'), loadParams('hands'), loadModel('shotgun', quality)]);
+    if (sg) this.useShotgunModel(sg);
     if (rp && rp.lever) this.P = { ...RIFLE_DEFAULTS, ...rp, view: { ...RIFLE_DEFAULTS.view, ...(rp.view || {}) } };
     if (hp?.poses?.axe?.forearm) this.axeForearm.fromArray(hp.poses.axe.forearm).normalize();
     const lod = quality?.tier === 'low' ? '_lod1' : '';
@@ -226,6 +230,37 @@ export class ViewModel {
     this.applyPivots();
     this.usingAssets = !!(rifle || hands || axe);
     return this.usingAssets;
+  }
+
+  /** The Blender shotgun and flare (blender/generators/shotgun.py): meshes named <part>__<material>. */
+  useShotgunModel(models) {
+    const M = this.sgMats;
+    const mats = {
+      blued: new THREE.MeshStandardMaterial({ color: 0x1b1d21, metalness: 0.75, roughness: 0.38 }),
+      wood: new THREE.MeshStandardMaterial({ color: 0x2e1a0c, roughness: 0.62 }),
+      rubber: new THREE.MeshStandardMaterial({ color: 0x151413, roughness: 0.9 }),
+      brass: M.brass.clone(), red: new THREE.MeshStandardMaterial({ color: 0x8a1c12, roughness: 0.7 }),
+      cap: new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.55 }),
+      label: new THREE.MeshStandardMaterial({ color: 0xc9b24a, roughness: 0.6 }),
+    };
+    // lift the dull colours like the other models; not the steel and brass (lifted, they shone like copper)
+    mats.blued.userData.lifted = mats.brass.userData.lifted = true;
+    for (const m of Object.values(mats)) if (!m.userData.lifted) { m.color.multiplyScalar(Config.render.viewAlbedo); m.userData.lifted = true; }
+    const put = (holder, prefix) => {
+      const meshes = [];
+      for (const [name, e] of models) {
+        if (!name.startsWith(prefix + '__')) continue;
+        const key = name.slice(prefix.length + 2).split('.')[0];
+        const o = new THREE.Mesh(e.geometry, mats[key] || mats.blued); o.frustumCulled = false;
+        meshes.push(o);
+      }
+      if (!meshes.length) return;
+      for (const c of [...holder.children]) if (c.userData.fb) holder.remove(c);
+      holder.add(...meshes);
+    };
+    put(this.shotgun, 'shotgun_body');
+    put(this.barrels, 'shotgun_barrels');
+    put(this.flareStick, 'flare');
   }
 
   setParts(p) {

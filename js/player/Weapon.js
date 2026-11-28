@@ -47,14 +47,11 @@ export class Weapon {
     this.view = new ViewModel();
     this.viewRoot = this.view.root;
     this.viewScene.add(this.viewRoot);
-    // lighting for the hands and gun: follows the interior mood (warm, dim), plus the muzzle flash
-    this.viewAmbient = new THREE.HemisphereLight(0x6a5a48, 0x1a120c, Config.render.viewAmbient);
-    this.viewKey = new THREE.PointLight(0xffc48a, 2.0, 3, 2);
-    this.viewKey.position.set(0.5, 0.45, 0.1);
+    // lighting for the hands and gun: js/player/ViewLight.js copies the world's light in every frame (Game owns it);
+    // here only the muzzle flash, which travels with the view
     this.viewFlash = new THREE.PointLight(0xffc27a, 0, 2.5, 2);
     this.viewFlash.position.set(0.05, 0.0, -0.9);
-    this.viewScene.add(this.viewAmbient);
-    this.viewRoot.add(this.viewKey, this.viewFlash); // lights travel with the view
+    this.viewRoot.add(this.viewFlash);
 
     // muzzle flash sprite
     const flashTex = makeFlashTexture();

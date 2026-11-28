@@ -17,6 +17,8 @@ const LANE_CLEAR = 1.6;     // trunks/rocks/logs stay this far from a route poly
 // ------------------------------------------------------------------ shared helpers
 import { creekCenter, creekCarve, groundHeight, buildTerrain } from './Terrain.js';
 import { buildVegetation } from './Vegetation.js';
+import { buildCreek } from './Water.js';
+import { buildProps } from './Props.js';
 import { buildWeather } from './Weather.js';
 import { buildPlaces } from './Places.js';
 export { creekCenter, groundHeight };
@@ -293,6 +295,8 @@ export function buildForest(scene, quality, lighting) {
       dead: deadTreeGeometry(21, 12, false), snag: deadTreeGeometry(33, 10, true), stump: stumpGeo,
     },
   });
+  const props = buildProps({ trees: vegetation.trees, quality, env });   // webs, cocoons, egg sacs (js/world/Props.js)
+  group.add(props.group);
   group.add(vegetation.group);
   obstacles.circle(shedPos.x, shedPos.z, 1.9);
   for (const l of logSegs) obstacles.capsule(...l, 0.4);
@@ -392,28 +396,9 @@ export function buildForest(scene, quality, lighting) {
   const oldShed = buildShed(quality, env);
   group.add(oldShed);
 
-  // ---------------------------------------------------------------- creek
-  let water;
-  {
-    const L = 250, segs = quality.level >= 2 ? 250 : 125;
-    const geo = new THREE.PlaneGeometry(3.4, L, 2, segs);
-    geo.translate(0, 0, 0);
-    geo.rotateX(-Math.PI / 2);
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i) - 25;   // from the falls (z ~ -150) to the pond (z ~ +100)
-      const cx = creekCenter(z);
-      p.setXYZ(i, cx + x, terrainHeight(cx, z) + creekCarve(cx, z) + 0.32, z);
-    }
-    geo.computeVertexNormals();
-    const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.2, uv.getY(i) * L / 3);
-    const n = T.waterNormal(); n.wrapS = n.wrapT = THREE.RepeatWrapping;
-    const mat = new THREE.MeshStandardMaterial({ color: 0x0a0e12, roughness: 0.04, metalness: 0.2, normalMap: n, normalScale: new THREE.Vector2(0.25, 0.25), envMap: env, envMapIntensity: 4.0 });
-    water = new THREE.Mesh(geo, mat);
-    water.name = 'creek';
-    water.receiveShadow = !!quality.moonShadows;
-    group.add(water);
-  }
+  // ---------------------------------------------------------------- creek (js/world/Water.js)
+  const creek = buildCreek({ quality, env });
+  group.add(creek.group);
 
   // ---------------------------------------------------------------- mist
   const mists = [];
@@ -447,7 +432,7 @@ export function buildForest(scene, quality, lighting) {
   function update(dt, time, flash = 0) {
     U.uTime.value = time;
     U.uWind.value = 1 + 0.4 * Math.sin(time * 0.11);
-    if (water) { water.material.normalMap.offset.y = -time * 0.05; water.material.normalMap.offset.x = Math.sin(time * 0.2) * 0.02; }
+    creek.update(dt, time);
     for (const s of mists) {
       const u = s.userData;
       s.position.x = u.x + Math.sin(time * 0.03 + u.ph) * 1.5;
